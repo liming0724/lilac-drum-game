@@ -2,204 +2,177 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#392576">
-  <meta name="description" content="Lilac Beats・在夕陽海岸跟著 115 BPM 的原創 Disco Pop 舞曲打鼓，挑戰全連擊！">
-  <title>Lilac Beats － 夕陽節奏鼓</title>
-  <link rel="icon" type="image/png" href="./assets/snare.png">
-  <link rel="preload" href="./assets/boardwalk.woff" as="font" type="font/woff" crossorigin>
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#101114">
+  <meta name="color-scheme" content="dark">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Lilac Beats">
+  <meta name="description" content="九件式虛擬爵士鼓，跟著 YouTube MV 自由演奏，挑戰十六小節的節奏練習。">
+  <title>Lilac Beats — 爵士鼓工作室</title>
+  <link rel="icon" type="image/png" href="./studio/icon-192.png">
+  <link rel="apple-touch-icon" href="./studio/icon-180.png">
+  <link rel="manifest" href="./manifest.webmanifest">
   <link rel="stylesheet" href="./style.css">
-  <script defer src="./rhythm.js"></script>
   <script defer src="./sound.js"></script>
+  <script defer src="./songs.js"></script>
+  <script defer src="./rhythm.js"></script>
   <script defer src="./game.js"></script>
 </head>
 <body>
-  <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true" viewBox="0 0 16 16">
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <defs>
-      <symbol id="trophy" viewBox="0 0 16 16">
-        <path fill="#f39a42" d="M1 3h14v4h-1v1h-1v1H3V8H2V7H1zM6 9h4v4h2v2H4v-2h2z"/>
-        <path fill="#ffe273" d="M3 1h10v6h-1v2h-2v1H6V9H4V7H3zm-3 1h3v1H1v3H0zm13 0h3v4h-1V3h-2zM7 10h2v3h3v1H4v-1h3z"/>
-        <path fill="#28194b" d="M2 4h1v2H2zm11 0h1v2h-1z"/>
-        <path fill="#fffbd0" d="M4 2h7v1H5v3H4z"/>
-        <path fill="#f69e35" d="M7 4h2v1h1v1H9v2H7V6H6V5h1z"/>
-      </symbol>
-      <symbol id="help" viewBox="0 0 16 16">
-        <path fill-rule="evenodd" d="M4 0h8v1h2v2h1v2h1v6h-1v2h-1v2h-2v1H4v-1H2v-2H1v-2H0V5h1V3h1V1h2zm0 2v1H3v2H2v6h1v2h1v1h8v-1h1v-2h1V5h-1V3h-1V2z"/>
-        <path d="M6 3h4v1h1v3h-1v1H9v2H7V7h1V6h1V5H7v1H5V4h1zm1 8h2v2H7z"/>
-      </symbol>
-      <symbol id="speaker" viewBox="0 0 16 16">
-        <path d="M0 5h3V4h1V3h2V2h2v12H6v-1H4v-1H3v-1H0z"/>
-      </symbol>
-      <symbol id="loud" viewBox="0 0 16 16">
-        <use href="#speaker"/>
-        <path d="M10 5h1v1h1v4h-1v1h-1zm2-3h1v1h1v1h1v2h1v4h-1v2h-1v1h-1v1h-1v-2h1v-2h1V6h-1V4h-1z"/>
-      </symbol>
-      <symbol id="silent" viewBox="0 0 16 16">
-        <use href="#speaker"/>
-        <path d="M10 5h2v2h2V5h2v2h-2v2h2v2h-2V9h-2v2h-2V9h2V7h-2z"/>
-      </symbol>
-      <symbol id="gear" viewBox="0 0 16 16">
-        <path fill-rule="evenodd" d="M6 0h4v2h2V1h1v1h1v1h1v1h-1v2h2v4h-2v2h1v1h-1v1h-1v1h-1v-1h-2v2H6v-2H4v1H3v-1H2v-1H1v-1h1v-2H0V6h2V4H1V3h1V2h1V1h1v1h2zm0 5v1H5v4h1v1h4v-1h1V6h-1V5z"/>
-      </symbol>
-      <symbol id="play" viewBox="0 0 16 16">
-        <path d="M3 1h2v1h2v1h1v1h2v1h1v1h2v1h1v2h-1v1h-2v1h-1v1H8v1H7v1H5v1H3z"/>
-      </symbol>
-      <symbol id="pauseIcon" viewBox="0 0 16 16">
-        <path d="M3 2h4v12H3zm6 0h4v12H9z"/>
-      </symbol>
-      <symbol id="x" viewBox="0 0 16 16">
-        <path d="M2 1h2v1h1v1h1v1h1v1h2V4h1V3h1V2h1V1h2v1h1v2h-1v1h-1v1h-1v1h-1v2h1v1h1v1h1v1h1v2h-1v1h-2v-1h-1v-1h-1v-1H9v-1H7v1H6v1H5v1H4v1H2v-1H1v-2h1v-1h1v-1h1V9h1V7H4V6H3V5H2V4H1V2h1z"/>
-      </symbol>
+      <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M5 4q0-3 3-1.4l13 8q2 1.4 0 2.8l-13 8Q5 23 5 20Z"/></symbol>
+      <symbol id="pause" viewBox="0 0 24 24"><path stroke-width="5" d="M7 5v14M17 5v14"/></symbol>
+      <symbol id="keys" viewBox="0 0 24 24"><rect x="1.5" y="5" width="21" height="14" rx="3"/><path d="M5 9h.1M8.5 9h.1M12 9h.1M15.5 9h.1M19 9h.1M5 12h.1M8.5 12h.1M12 12h.1M15.5 12h.1M19 12h.1M8 15h8"/></symbol>
+      <symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
+      <symbol id="sliders" viewBox="0 0 24 24"><path d="M4 5h6m4 0h6M4 12h10m4 0h2M4 19h2m4 0h10"/><circle cx="12" cy="5" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="19" r="2"/></symbol>
+      <symbol id="question" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 1 1 4.5 2.6c-1 .5-1.5.9-1.5 2.1M12 17h.01"/></symbol>
+      <symbol id="metro" viewBox="0 0 24 24"><path d="m3 21 5-18h4l5 18zM11 15 21 3M4 17h12M16 6l3 2"/></symbol>
+      <symbol id="youtube" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" fill-rule="evenodd" d="M1 8q0-4 4-4h14q4 0 4 4v8q0 4-4 4H5q-4 0-4-4Zm9 0v8l6.5-4Z"/></symbol>
+      <symbol id="list" viewBox="0 0 24 24"><path d="M3 5h11M3 10h8M3 15h5M17 17V8l5-1"/><ellipse cx="14" cy="17.5" rx="3" ry="2.5"/></symbol>
+      <symbol id="out" viewBox="0 0 24 24"><path d="M13 4h7v7M20 4 9 15m0-10H5a1 1 0 0 0-1 1v13q0 1 1 1h13q1 0 1-1v-4"/></symbol>
+      <symbol id="xIcon" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
+      <symbol id="cup" viewBox="0 0 24 24"><path d="M7 3h10v6a5 5 0 1 1-10 0zM7 5H3v3q0 4 5 4m9-7h4v3q0 4-5 4M12 14v6m-4 1h8"/></symbol>
     </defs>
   </svg>
-  <main id="game">
-    <div class="scenery" aria-hidden="true"></div>
-    <div class="night" aria-hidden="true"></div>
-    <section id="home" aria-label="主選單">
-      <header>
-        <div class="bevel best">
-          <svg class="icon" aria-hidden="true"><use href="#trophy"/></svg>
-          <span>最高分</span><b id="bestScore" class="pixel">0000000</b>
-        </div>
-        <nav aria-label="工具">
-          <button id="helpBtn" class="bevel" aria-label="玩法說明">
-            <svg class="icon" aria-hidden="true"><use href="#help"/></svg><span>玩法說明</span>
-          </button>
-          <button id="mute" class="bevel square" aria-label="靜音" aria-pressed="false" title="靜音">
-            <svg class="icon" aria-hidden="true"><use id="speakerIcon" href="#loud"/></svg>
-          </button>
-          <button id="settingsBtn" class="bevel square" aria-label="設定" title="設定">
-            <svg class="icon" aria-hidden="true"><use href="#gear"/></svg>
-          </button>
-        </nav>
-      </header>
-      <h1 aria-label="Lilac Beats">
-        <img class="logo lilac" src="./assets/lilac.png" alt="Lilac" draggable="false">
-        <img class="logo beats" src="./assets/beats.png" alt="Beats" draggable="false">
-        <img class="note-left" src="./assets/notes.png" alt="" draggable="false">
-        <img class="note-right" src="./assets/note.png" alt="" draggable="false">
-        <i class="star s1"></i><i class="star s2"></i><i class="star s3"></i><i class="star s4"></i>
-      </h1>
-      <div class="track">
-        <button id="listen" aria-pressed="false" title="試聽副歌">
-          <span class="equalizer" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
-          <span id="listenLabel">試聽</span>
-        </button>
-        <i></i><b class="pixel">115 BPM</b><i></i><b class="pixel" id="duration">01:26</b>
-      </div>
-      <div id="difficulty" role="group" aria-label="選擇難度" class="bevel">
-        <button data-level="0" aria-pressed="false"><i class="bars"></i>簡單</button>
-        <button data-level="1" aria-pressed="true"><i class="bars"></i>普通</button>
-        <button data-level="2" aria-pressed="false"><i class="bars"></i>困難</button>
-      </div>
-      <button id="start" class="bevel primary">
-        <svg class="icon" aria-hidden="true"><use href="#play"/></svg>開始演奏
-      </button>
-      <button id="cat" aria-label="和貓咪打招呼">
-        <img src="./assets/mimi0.png" alt="" draggable="false">
-        <img src="./assets/mimi1.png" alt="" draggable="false">
-      </button>
-      <footer>FAN-MADE <span>◆</span> 原創合成音樂，非 IU〈LILAC〉原曲</footer>
-    </section>
+  <div id="app">
+    <header>
+      <h1><img src="./studio/icon-180.png" alt="">LILAC <em>BEATS</em></h1>
+      <nav aria-label="演奏工具">
+        <button id="toggleKeys" class="tool" aria-label="顯示鍵位" aria-pressed="true" title="顯示或隱藏鍵位"><svg><use href="#keys"/></svg><span>鍵位</span></button>
+        <button id="settingsBtn" class="tool" aria-label="混音設定" title="混音設定"><svg><use href="#sliders"/></svg><span>混音</span></button>
+        <i></i>
+        <button id="helpBtn" title="玩法說明" aria-label="玩法說明"><svg><use href="#question"/></svg></button>
+        <button id="fullBtn" title="切換全螢幕" aria-label="切換全螢幕"><svg><use href="#expand"/></svg></button>
+      </nav>
+    </header>
 
-    <section id="stage" aria-label="演奏中" hidden>
-      <div class="hud">
-        <div class="scoreblock"><span id="progressInfo"></span><b class="pixel" id="score">0000000</b></div>
-        <div class="combo"><b class="pixel" id="combo">0</b><span class="pixel">COMBO</span></div>
-        <span id="remaining" class="pixel"></span>
-        <button id="pauseBtn" class="bevel square" aria-label="暫停" title="暫停（空白鍵）">
-          <svg class="icon" aria-hidden="true"><use href="#pauseIcon"/></svg>
-        </button>
-        <div class="progress"><i id="progress"></i></div>
-      </div>
-      <div id="field" aria-hidden="true">
-        <div id="beatGrid"></div>
-        <div class="lane yellow"><div class="target"></div></div>
-        <div class="lane pink"><div class="target"></div></div>
-        <div class="lane blue"><div class="target"></div></div>
-        <div class="lane green"><div class="target"></div></div>
-        <div id="countdown" class="pixel"></div>
-        <div id="cue">音符碰到亮線時敲鼓</div>
-      </div>
+    <main>
+      <section id="stage" aria-label="爵士鼓演奏區">
+        <div class="stage-top">
+          <div class="live"><i></i><span id="mode">自由演奏</span></div>
+          <span id="instrument">原聲爵士鼓</span>
+          <div id="meter" aria-hidden="true"></div>
+        </div>
+        <div class="board">
+          <div id="kit" role="group" aria-label="九件式爵士鼓">
+            <img class="hardware" src="./studio/kit.webp" alt="" draggable="false">
+          </div>
+          <noscript>請啟用 JavaScript 以載入虛擬鼓組。</noscript>
+          <div id="verdict" aria-live="off"></div>
+        </div>
+
+        <section class="deck" id="setup">
+          <div class="deck-label"><svg><use href="#cup"/></svg><div><h2>節奏挑戰</h2><small id="best">16 小節</small></div></div>
+          <div id="levels" role="group" aria-label="難度">
+            <button aria-pressed="true">入門</button><button aria-pressed="false">律動</button><button aria-pressed="false">進階</button>
+          </div>
+          <button class="primary" id="start"><svg><use href="#play"/></svg>開始挑戰</button>
+        </section>
+        <section class="deck" id="progress" hidden>
+          <div><small>分數</small><b id="score">0</b></div>
+          <div><small>連擊</small><b id="combo">0</b></div>
+          <div class="guide"><span id="upcoming"></span><progress id="bar" max="64" value="0"></progress></div>
+          <button id="pauseBtn" class="soft" aria-label="暫停挑戰"><svg><use href="#pause"/></svg></button>
+        </section>
+      </section>
+
+      <aside aria-label="歌曲和節拍">
+        <section class="music">
+          <div class="row music-heading">
+            <h2><svg class="red"><use href="#youtube"/></svg>歌曲伴奏</h2>
+            <button id="eject" aria-label="關閉播放器" title="關閉播放器" hidden><svg><use href="#xIcon"/></svg></button>
+            <button id="songsBtn" class="soft"><svg><use href="#list"/></svg>選歌</button>
+          </div>
+          <div id="media">
+            <button id="poster" aria-label="用 YouTube 播放 MV">
+              <span><svg><use href="#play"/></svg></span>
+              <small>使用 YouTube 播放</small>
+            </button>
+            <div id="player" hidden></div>
+          </div>
+          <div class="row track">
+            <div><h3 id="songName">LILAC</h3><span id="artist">IU</span></div>
+            <a id="external" aria-label="在 YouTube 開啟" title="在 YouTube 開啟" href="https://www.youtube.com/watch?v=v7bnOxV4jAc" target="_blank" rel="noopener"><svg><use href="#out"/></svg></a>
+            <button id="listen" class="soft"><svg><use href="#play"/></svg><span>播放 MV</span></button>
+          </div>
+          <p id="playerMsg" role="status" hidden></p>
+        </section>
+        <section class="tempo">
+          <div class="row">
+            <h2><svg class="red"><use href="#metro"/></svg>節拍器</h2>
+            <button id="clicker" role="switch" aria-checked="false" aria-label="節拍器聲音"></button>
+          </div>
+          <div class="tempo-controls">
+            <button id="slower" aria-label="每分鐘減一拍">−</button>
+            <label><input aria-label="每分鐘拍數" type="number" id="bpm" min="40" max="240" value="115" inputmode="numeric"><span>BPM</span></label>
+            <button id="faster" aria-label="每分鐘加一拍">+</button>
+          </div>
+          <div class="beats" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+          <div class="sync">
+            <button id="tap" class="soft">點拍測速 <kbd>A</kbd></button>
+            <button id="align" class="soft">對齊第一拍 <kbd>B</kbd></button>
+          </div>
+          <p id="bpmInfo">115 BPM 由玩家提供。跟著 MV 點拍至少四次，再按「對齊第一拍」。</p>
+        </section>
+      </aside>
+    </main>
+  </div>
+  <div role="status" id="notice" hidden></div>
+  <dialog id="modal" aria-labelledby="title">
+    <div class="row titlebar">
+      <h2 id="title"></h2>
+      <button id="close" aria-label="關閉"><svg><use href="#xIcon"/></svg></button>
+    </div>
+    <section id="library" hidden>
+      <div id="sources"></div>
+      <p>選曲時會連網查找 MV，核對影片標題與頻道。YouTube 可能依地區限制播放。</p>
+      <div id="songs"></div>
+      <form id="custom">
+        <label for="link">加入其他官方 MV</label>
+        <div><input id="link" type="url" required placeholder="貼上 YouTube 網址"><button class="soft">載入</button></div>
+      </form>
+      <p id="searchMsg" role="status"></p>
     </section>
-    <div id="kit" role="group" aria-label="電子鼓，點按或用鍵盤試敲">
-      <button class="pad yellow" aria-keyshortcuts="D" aria-label="D 踩鈸">
-        <img src="./assets/hat.png" draggable="false" alt="">
-        <span><kbd>D</kbd>踩鈸</span>
-      </button>
-      <button class="pad pink" aria-keyshortcuts="F" aria-label="F 小鼓">
-        <img src="./assets/snare.png" draggable="false" alt="">
-        <span><kbd>F</kbd>小鼓</span>
-      </button>
-      <button class="pad blue" aria-keyshortcuts="J" aria-label="J 大鼓">
-        <img src="./assets/kick.png" draggable="false" alt="">
-        <span><kbd>J</kbd>大鼓</span>
-      </button>
-      <button class="pad green" aria-keyshortcuts="K" aria-label="K 落地鼓">
-        <img src="./assets/tom.png" draggable="false" alt="">
-        <span><kbd>K</kbd>落地鼓</span>
-      </button>
-    </div>
-    <p id="toast" role="status" hidden></p>
-    <noscript>請啟用 JavaScript，才能載入音樂和譜面。</noscript>
-  </main>
-  <dialog id="modal" class="bevel" aria-labelledby="dialogTitle">
-    <div class="sheet">
-      <h2 id="dialogTitle"></h2>
-      <button id="closeBtn" aria-label="關閉"><svg class="icon" aria-hidden="true"><use href="#x"/></svg></button>
-      <section id="how" hidden>
-        <p>看音符落到彩色判定線，跟著節奏敲下方的鼓。手機也可以直接點對應的鼓道。</p>
-        <div class="keyGuide"><span class="yellow"><kbd>D</kbd>踩鈸</span><span class="pink"><kbd>F</kbd>小鼓</span><span class="blue"><kbd>J</kbd>大鼓</span><span class="green"><kbd>K</kbd>落地鼓</span></div>
-        <p>倒數四拍後，先敲藍色大鼓。困難模式會出現同拍雙音，請同時敲兩個鼓。</p>
-        <p>越準分數越高，滿分 100 萬。漏接或多敲會中斷連擊，多敲還會扣分。</p>
-        <p>空白鍵可開始或暫停。初次遊玩建議選簡單，先在首頁跟著試聽自由打鼓。</p>
-        <button id="gotIt" class="bevel primary wide">知道了</button>
-      </section>
-      <section id="settings" hidden>
-        <label for="music">伴奏音量<output id="musicValue"></output></label>
-        <input id="music" type="range" min="0" max="100">
-        <label for="drums">鼓聲音量<output id="drumsValue"></output></label>
-        <input id="drums" type="range" min="0" max="100">
-        <label for="offset">延遲補償<output id="offsetValue"></output></label>
-        <input id="offset" type="range" min="-150" max="300" step="5">
-        <p class="hint">如果聽到節拍時，音符已經通過判定線，請往右調。建議使用有線耳機或裝置喇叭。</p>
-        <label for="speed">音符速度
-          <select id="speed">
-            <option value="0.8">慢速</option><option value="1">標準</option><option value="1.25">快速</option>
-          </select>
-        </label>
-        <label for="reduce">減少動態效果<input id="reduce" type="checkbox"></label>
-        <div class="actions">
-          <button class="bevel secondary" id="reset">還原預設</button>
-          <button class="bevel primary" id="done">完成</button>
-        </div>
-      </section>
-      <section id="pause" hidden>
-        <p id="pauseInfo"></p>
-        <button class="bevel primary wide" id="resume">繼續演奏</button>
-        <div class="actions">
-          <button class="bevel secondary" id="pauseSettings">設定</button>
-          <button class="bevel secondary" id="retry">重新開始</button>
-        </div>
-        <button class="link" id="exit">回主選單</button>
-      </section>
-      <section id="results" hidden>
-        <p id="summary"></p>
-        <div class="total"><strong id="rank" class="pixel"></strong><b class="pixel" id="finalScore"></b></div>
-        <p id="record"></p>
-        <dl id="stats">
-          <dt>完美</dt><dd></dd><dt>良好</dt><dd></dd><dt>擦邊</dt><dd></dd>
-          <dt>漏接</dt><dd></dd><dt>多敲</dt><dd></dd><dt>最高連擊</dt><dd></dd>
-        </dl>
-        <button class="bevel primary wide" id="again">再玩一次</button>
-        <div class="actions">
-          <button class="bevel secondary" id="back">回主選單</button>
-          <button class="bevel secondary" id="share">分享成績</button>
-        </div>
-        <p id="shared" role="status" hidden></p>
-      </section>
-      <p id="audioError" role="alert" hidden>無法啟動音訊，請確認瀏覽器允許音訊播放。</p>
-    </div>
+    <section id="help" hidden>
+      <h3>跟 MV 自由演奏</h3>
+      <p>按「播放 MV」後可直接敲鼓。手機若阻擋自動播放，請再點播放器。點鼓面或用鍵盤，空白鍵也能踩大鼓。敲鼓框、踩鈸邊緣和節奏鈸中心會換音色。</p>
+      <div id="mapping"></div>
+      <p>按 S 敲開鈸，按 D 止音。按住 Shift 加重，Alt 輕敲。跟拍測速用 A，聽到小節第一拍時按 B 對齊。</p>
+      <h3>挑戰 16 小節</h3>
+      <p>入門交替敲大鼓與小鼓，律動加入踩鈸與過門，進階有雙手同拍。等紅圈縮到白圈時敲擊。每次完美得 100 點，良好 65 點，多敲扣 25 點，總分換算為 100 萬。</p>
+      <p>譜面是獨立的四拍練習，沒有轉錄歌曲鼓譜。可先播放 MV 並對拍，再開始挑戰。單獨挑戰會有節拍器伴奏。按 Esc 或 P 暫停。</p>
+      <h3>加入 iPhone 主畫面</h3>
+      <p>用 Safari 開啟網站，選「分享」→「加入主畫面」，再從圖示啟動。若有「作為網頁 App 開啟」，請保留勾選。</p>
+      <small>Fan-made 非官方作品。歌曲由 YouTube 播放。本站只合成鼓聲和節拍，不儲存歌曲、歌詞或專輯圖。</small>
+    </section>
+    <section id="mix" hidden>
+      <label for="volume">鼓組音量<output id="volumeText"></output></label>
+      <input type="range" id="volume" min="0" max="100">
+      <label for="room">空間殘響<output id="roomText"></output></label>
+      <input type="range" id="room" min="0" max="65">
+      <label for="delay">判定延遲補償<output id="delayText"></output></label>
+      <input type="range" id="delay" min="-150" max="300" step="5">
+      <p>若跟著聲音敲常出現「偏晚」，請往右調。想降低延遲，建議使用有線耳機。</p>
+      <label for="motion">減少動態效果<input type="checkbox" id="motion"></label>
+      <button id="reset" class="soft wide">還原預設</button>
+    </section>
+    <section id="break" hidden>
+      <p id="resumeText"></p>
+      <button class="primary wide" id="resume">繼續演奏</button>
+      <button class="soft wide" id="quit">結束挑戰</button>
+    </section>
+    <section id="result" hidden>
+      <div class="total"><strong id="rank"></strong><b id="finalScore"></b></div>
+      <p id="summary"></p>
+      <div id="stats"></div>
+      <button class="primary wide" id="again">再玩一次</button>
+      <button class="soft wide" id="share">分享成績</button>
+      <p id="shared" role="status"></p>
+    </section>
   </dialog>
 </body>
 </html>
