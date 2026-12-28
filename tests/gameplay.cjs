@@ -73,11 +73,19 @@ class Player {
     youtube=this
     this.opts=params
     this.position=0
+    this.duration=214
+    this.seeks=[]
     this.state=-1
     this.rate=1
     queueMicrotask(()=>this.fire('onReady'))
   }
   getCurrentTime(){return this.position}
+  getDuration(){return this.duration}
+  seekTo(seconds,allowSeekAhead){
+    assert.equal(allowSeekAhead,true)
+    this.seeks.push(seconds)
+    this.position=seconds
+  }
   getPlaybackRate(){return this.rate}
   fire(k,data){this.opts.events[k]({target:this,data})}
   change(n){this.state=n;this.fire('onStateChange',n)}
@@ -111,7 +119,13 @@ function runTo(end) {
   while (now<end) {
     const step=Math.min(.016,end-now)
     now+=step
-    if (youtube?.state===1) youtube.position+=step*youtube.rate
+    if (youtube?.state===1 && !youtube.destroyed) {
+      youtube.position+=step*youtube.rate
+      if (youtube.duration && youtube.position>=youtube.duration) {
+        youtube.position=youtube.duration
+        youtube.change(0)
+      }
+    }
     frame()
   }
 }
@@ -123,6 +137,20 @@ const pad=id=>ids.kit.children.find(p=>p.className==='pad' &&
 const notes=id=>lane(id).querySelector('.rail').children
 const offset=n=>parseFloat(n.style.transform.slice('translateY('.length))
 const positions=()=>lanes().map(l=>notes(l['data-drum']).map(offset))
+function choose(id) {
+  assert(ids.section.children.some(o=>o.value===id))
+  ids.section.value=id
+  ids.section.send('change')
+}
+const stat=i=>Number(ids.stats.children[i].children[1].textContent)
+function waitForStart() {
+  assert.equal(youtube.state,2)
+  const deadline=now+5
+  while (youtube.state!==1 && now<deadline) runTo(now+.016)
+  assert.equal(youtube.state,1)
+  assert.equal(ids.progress.hidden,false)
+  return now-youtube.position
+}
 function checkFreePlay(){
   assert(ids.highway.hidden)
   assert.equal(lanes().length,0)
@@ -147,11 +175,14 @@ async function exercise() {
   ids.volume.send('input')
   ids.close.send()
   assert.equal(stored.prefs.volume,68)
-  // Two lanes, including a delay adjustment and a second run with six lanes.
+  // All difficulties use the complete arrangement even for metronome practice.
+  const album=R.arrangement('iu-lilac',115,214)
+  assert.equal(ids.section.value,'full')
+  assert.equal(ids.section.children.length,14)
   ids.delay.value=120
   ids.delay.send('input')
-  ids.start.send()
-  assert.deepEqual(lanes().map(l=>l['data-drum']),['snare','kick'])
+  ids.practice.send()
+  assert.deepEqual(lanes().map(l=>l['data-drum']),['crash','snare','kick'])
   const first=now+.09+4*60/115+.12
   runTo(first-1.5*60/115)
   const kick=notes('kick')[0]
@@ -172,16 +203,16 @@ async function exercise() {
   ids.delay.value=0
   ids.delay.send('input')
   levels[1].send()
-  ids.start.send()
-  assert.equal(lanes().length,6)
+  ids.practice.send()
+  assert.equal(lanes().length,7)
   runTo(now+2.25)
-  assert.equal(notes('hat').length,3)
+  assert.equal(notes('hat').length,2)
   assert(!lane('ride'))
   ids.pauseBtn.send()
   ids.quit.send()
   checkFreePlay()
   levels[2].send()
-  ids.start.send()
+  ids.practice.send()
   const zero=now+.09+4*60/115
   assert.equal(ids.highway.hidden,false)
   assert.equal(lanes().length,9)
@@ -197,8 +228,8 @@ async function exercise() {
   }
   assert.equal(tones.size,9)
   runTo(zero-.15)
-  assert.equal(offset(notes('kick')[0]),offset(notes('crash')[0]))
-  assert(pad('kick').classes.has('next') && pad('crash').classes.has('next'))
+  assert.equal(offset(notes('kick')[0]),offset(notes('hat')[0]))
+  assert(pad('kick').classes.has('next') && pad('hat').classes.has('next'))
   assert(notes('hat').length>1)
   assert(offset(notes('hat')[0])>offset(notes('hat')[1]))
   ids.toggleKeys.send()
@@ -207,7 +238,7 @@ async function exercise() {
   ids.toggleKeys.send()
   assert.equal(pad('kick').children[0].textContent,'J')
   let i=0
-  for (const n of R.exercise(2)) {
+  for (const n of new R.Challenge(2,album).notes) {
     runTo(zero+n.beat*60/115)
     const drum=R.byId[n.id]
     const block=notes(n.id)[0]
@@ -216,19 +247,19 @@ async function exercise() {
     if (i++%2) touch(drum.x,drum.y)
     else key('Key'+drum.key)
   }
-  runTo(zero+64*60/115+.1)
+  runTo(zero+214.1)
   checkFreePlay()
   assert.equal(ids.rank.textContent,'S+')
   assert.equal(ids.finalScore.textContent,'1,000,000')
-  assert.equal(stored.best['2-115'],1000000)
+  assert.equal(stored.best['04tYkKUPPv4|practice|2|115|full'],1000000)
   await ids.share.send()
   assert(shared.includes('1000000') && shared.includes('lilac-drum-game'))
   ids.close.send()
-  ids.start.send()
+  ids.practice.send()
   runTo(now+.09+4*60/115+.01)
-  assert(pad('crash').classes.has('on-beat') && lane('kick').classes.has('on-beat'))
+  assert(pad('hat').classes.has('on-beat') && lane('kick').classes.has('on-beat'))
   runTo(now+.16)
-  assert(!notes('crash').length && !pad('crash').classes.has('on-beat'))
+  assert(!notes('crash').length && !pad('hat').classes.has('on-beat'))
   assert.equal(ids.verdict.textContent,'漏接')
   runTo(now+4)
   document.hidden=true
@@ -243,12 +274,16 @@ async function exercise() {
   runTo(now+.02)
   assert.notDeepEqual(positions(),frozen)
   runTo(now+44)
+  assert.equal(ids.progress.hidden,false)
+  assert.equal(ids.mode.textContent,'預副歌 1')
+  runTo(now+170)
   assert.equal(ids.finalScore.textContent,'0')
   ids.close.send()
   ids.listen.send()
   await flush()
   assert.equal(youtube.opts.videoId,'04tYkKUPPv4')
   assert.equal(youtube.opts.playerVars.playsinline,1)
+  assert.equal(youtube.opts.playerVars.autoplay,1)
   assert.equal(youtube.state,1)
   for(let i=0;i<5;i++) { key('KeyA'); runTo(now+.5) }
   assert.equal(ids.bpm.value,120)
@@ -258,6 +293,9 @@ async function exercise() {
   assert(stored.calibrations['iu-lilac|04tYkKUPPv4'].offset>=0)
   assert(stored.calibrations['iu-lilac|04tYkKUPPv4'].offset<.5)
   ids.start.send()
+  assert.deepEqual(youtube.seeks,[0])
+  assert.equal(ids.bar.max,214)
+  assert.equal(ids.mode.textContent,'前奏')
   runTo(now+6)
   youtube.change(3)
   const pos=ids.bar.value
@@ -316,5 +354,145 @@ async function exercise() {
   assert.equal(ids.bpm.value,115)
   assert.equal(stored.calibrations['iu-lilac|04tYkKUPPv4'],undefined)
   console.log('Simulated tracks, drum colors, timing, delay, input, scoring, share, calibration storage, version switching, visibility, IFrame playback, buffering and seeking OK')
+
+  // Start directly from a fresh selection. Do not guess while getDuration() is 0.
+  levels[0].send()
+  ids.start.send()
+  await flush()
+  assert.equal(youtube.opts.playerVars.autoplay,0)
+  youtube.duration=0
+  runTo(now+1)
+  assert.equal(ids.progress.hidden,true)
+  assert.deepEqual(youtube.seeks,[])
+  const duration=youtube.duration=217.35
+  const plan=R.arrangement('iu-lilac',115,duration)
+  const full=new R.Challenge(0,plan)
+  runTo(now+.02)
+  assert.equal(ids.bar.max,duration)
+  assert.deepEqual(youtube.seeks,[0])
+  ids.pauseBtn.send()
+  runTo(now+3)
+  assert.equal(youtube.state,2)
+  ids.resume.send()
+  const origin=waitForStart()
+  for (const n of full.notes) {
+    runTo(origin+n.beat*full.interval)
+    key('Key'+R.byId[n.id].key)
+  }
+  runTo(origin+duration-.05)
+  assert.equal(ids.progress.hidden,false)
+  assert.equal(ids.mode.textContent,'尾奏')
+  assert.equal(ids.songTime.textContent,'3:37 / 3:37')
+  runTo(origin+duration+.05)
+  assert.equal(youtube.state,0)
+  assert.equal(ids.result.hidden,false)
+  assert.equal(ids.bar.value,duration)
+  assert.equal(ids.finalScore.textContent,'1,000,000')
+  assert.equal(stat(0),full.notes.length)
+  assert.equal(stat(5),full.notes.length)
+  assert.equal(stored.best['04tYkKUPPv4|video|0|115|full'],1000000)
+  ids.close.send()
+  checkFreePlay()
+
+  // A repeated chorus uses the calibrated absolute start and its own denominator.
+  youtube.position=12.23
+  youtube.playVideo()
+  key('KeyB')
+  const phase=stored.calibrations['iu-lilac|04tYkKUPPv4'].offset
+  const part=new R.Challenge(0,R.arrangement('iu-lilac',115,duration,phase),'chorus2')
+  choose('chorus2')
+  ids.start.send()
+  assert.equal(youtube.seeks.at(-1),part.start)
+  assert.equal(ids.bar.value,part.start)
+  assert.equal(ids.mode.textContent,'副歌 2')
+  assert.equal(ids.bar.max,duration)
+  const start=waitForStart()
+  key('KeyQ')
+  runTo(start+part.end-.05)
+  assert.equal(ids.progress.hidden,false)
+  assert(Math.abs(ids.bar.value-(part.end-.05))<.001)
+  runTo(start+part.end+.05)
+  assert.equal(youtube.state,2)
+  assert.equal(ids.result.hidden,false)
+  assert(ids.summary.textContent.includes('副歌 2'))
+  assert.equal(stat(0),1)
+  assert.equal(stat(2),part.notes.length-1)
+  assert.equal(stat(5),part.notes.length)
+  const score=Math.round(1000000/part.notes.length)
+  assert.equal(ids.finalScore.textContent,score.toLocaleString('en-US'))
+  assert.equal(stored.best['04tYkKUPPv4|video|0|115|chorus2'],score)
+  assert.equal(stored.best['04tYkKUPPv4|video|0|115|full'],1000000)
+  ids.again.send()
+  assert.equal(youtube.seeks.at(-1),part.start)
+  assert.equal(youtube.seeks.length,3)
+  waitForStart()
+  youtube.change(3)
+  youtube.position+=6
+  youtube.change(1)
+  checkFreePlay()
+  assert.equal(ids.modal.open,false)
+
+  // Custom URLs have a fresh duration, the generic form and the selected tempo.
+  ids.songsBtn.send()
+  ids.link.value='https://youtu.be/'+sampleId
+  await ids.custom.send('submit')
+  assert.equal(ids.section.children.length,12)
+  assert.equal(ids.section.value,'full')
+  ids.bpm.value=128
+  ids.bpm.send('change')
+  choose('bridge')
+  ids.start.send()
+  await flush()
+  youtube.duration=185.73
+  runTo(now+.02)
+  const bridge=new R.Challenge(0,R.arrangement('custom',128,185.73),'bridge')
+  assert.equal(youtube.opts.videoId,sampleId)
+  assert.equal(youtube.seeks[0],bridge.start)
+  assert.equal(ids.bar.max,185.73)
+  assert.equal(ids.mode.textContent,'橋段')
+  const customStart=waitForStart()
+  runTo(customStart+bridge.end+.1)
+  assert.equal(ids.finalScore.textContent,'0')
+  assert.equal(stat(2),bridge.notes.length)
+  assert.equal(stat(5),bridge.notes.length)
+  assert.equal(ids.result.hidden,false)
+  console.log('Duration readiness, perfect full song through ENDED, calibrated chorus seek, partial score, replay and custom bridge OK')
+
+  // PLAYING can arrive while the IFrame still reports the pre-seek position.
+  ids.again.send()
+  youtube.position=5
+  runTo(now+2.4)
+  assert.equal(youtube.state,1)
+  assert.equal(ids.bar.value,bridge.start)
+  assert.equal(ids.progress.hidden,false)
+  youtube.position=bridge.start
+  frame()
+  key('KeyJ')
+  assert.equal(ids.verdict.textContent,'完美')
+  ids.pauseBtn.send()
+  ids.quit.send()
+  checkFreePlay()
+
+  // A stale duration from the last run must not silently start a new round.
+  const seeks=youtube.seeks.length
+  youtube.duration=0
+  ids.start.send()
+  runTo(now+21)
+  assert.equal(youtube.seeks.length,seeks)
+  assert(ids.playerMsg.textContent.includes('未取得影片長度'))
+  assert.equal(ids.startLabel.textContent,'開始挑戰')
+  youtube.duration=185.73
+  runTo(now+.04)
+  checkFreePlay()
+  ids.eject.send()
+  assert.equal(ids.practice.hidden,false)
+  ids.practice.send()
+  assert.equal(ids.mode.textContent,'橋段')
+  assert.equal(ids.bar.max,185.73)
+  assert.equal(ids.bar.value,bridge.start)
+  runTo(now+2.1+bridge.end-bridge.start)
+  assert.equal(ids.result.hidden,false)
+  assert.equal(stat(5),bridge.notes.length)
+  console.log('Delayed seek sample, duration timeout and metronome replay of a selected section OK')
 }
 exercise().catch(err=>{console.error(err);process.exitCode=1})
