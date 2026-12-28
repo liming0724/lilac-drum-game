@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Lilac Beats">
-  <meta name="description" content="九件式虛擬爵士鼓，跟著 YouTube MV 自由演奏，挑戰十六小節的節奏練習。">
+  <meta name="description" content="九件式虛擬爵士鼓，跟著 YouTube 官方音源或 MV 自由演奏，挑戰整首歌曲或單獨練習一個段落。">
   <title>Lilac Beats — 爵士鼓工作室</title>
   <link rel="icon" type="image/png" href="./studio/icon-192.png">
   <link rel="apple-touch-icon" href="./studio/icon-180.png">
@@ -68,16 +68,22 @@
         </div>
 
         <section class="deck" id="setup">
-          <div class="deck-label"><svg><use href="#cup"/></svg><div><h2>節奏挑戰</h2><small id="best">16 小節</small></div></div>
+          <div class="deck-label"><svg><use href="#cup"/></svg><div><h2>節奏挑戰</h2><small id="best"></small></div></div>
           <div id="levels" role="group" aria-label="難度">
             <button aria-pressed="true">入門</button><button aria-pressed="false">律動</button><button aria-pressed="false">進階</button>
           </div>
-          <button class="primary" id="start"><svg><use href="#play"/></svg>開始挑戰</button>
+          <select id="section" aria-label="挑戰範圍" title="選擇整首或單一段落"></select>
+          <button class="soft" id="practice" title="僅使用節拍器練習所選範圍">純練鼓</button>
+          <button class="primary" id="start"><svg><use href="#play"/></svg><span id="startLabel">開始挑戰</span></button>
         </section>
         <section class="deck" id="progress" hidden>
           <div><small>分數</small><b id="score">0</b></div>
           <div><small>連擊</small><b id="combo">0</b></div>
-          <div class="guide"><span id="upcoming"></span><progress id="bar" max="64" value="0"></progress></div>
+          <div class="guide">
+            <span id="upcoming"></span>
+            <span id="songTime"></span>
+            <progress id="bar" aria-label="整首歌曲進度" value="0"></progress>
+          </div>
           <button id="pauseBtn" class="soft" aria-label="暫停挑戰"><svg><use href="#pause"/></svg></button>
         </section>
       </section>
@@ -146,10 +152,11 @@
       <p>按「播放官方音源」或「播放 MV」後可直接敲鼓。手機若阻擋自動播放，請再點播放器。點鼓面或用鍵盤，空白鍵也能踩大鼓。敲鼓框、踩鈸邊緣和節奏鈸中心會換音色。</p>
       <div id="mapping"></div>
       <p>按 S 敲開鈸，按 D 止音。按住 Shift 加重，Alt 輕敲。跟拍測速用 A，聽到小節第一拍時按 B 對齊。校準會依歌曲和影片版本保存，可在節拍器下方清除。</p>
-      <h3>挑戰 16 小節</h3>
+      <h3>整首或單段挑戰</h3>
+      <p>選難度和段落後按「開始挑戰」。整首會從頭播，單段會跳到所選段落，四拍預備後開始，打到段尾結算。進度條顯示你在整首歌的位置。按 Esc 或 P 暫停。</p>
       <p>看鼓組上方的色條。色條下緣碰到白線時，敲同色的鼓或按對應鍵。兩條一起到線就同時敲。關閉鍵位可改看鼓名簡稱。</p>
-      <p>入門交替敲大鼓與小鼓，律動加入踩鈸與過門，進階有雙手同拍。每次完美得 100 點，良好 65 點，多敲扣 25 點，總分換算為 100 萬。</p>
-      <p>譜面是獨立的四拍練習，沒有轉錄歌曲鼓譜。官方音源預設以影片 0 秒和歌曲 BPM 對齊，MV 或自貼影片可先用 A、B 校準，再開始挑戰。單獨挑戰會有節拍器伴奏。按 Esc 或 P 暫停。</p>
+      <p>入門以大鼓與小鼓為主，副歌加入碎音鈸。律動增加踩鈸和通鼓過門，進階加入切分和更多同拍。完美得 100 點，良好 65 點，多敲扣 25 點，按本輪音符總數換算為 100 萬分。</p>
+      <p>原創練習鼓譜依影片長度和 BPM 估算段落。MV 有對白或速度改變時，段落可能有偏差。可先用 A、B 校準。關閉播放器後按「純練鼓」可用節拍器練習，未知曲長時使用預估長度。</p>
       <h3>加入 iPhone 主畫面</h3>
       <p>用 Safari 開啟網站，選「分享」→「加入主畫面」，再從圖示啟動。若有「作為網頁 App 開啟」，請保留勾選。</p>
       <small>Fan-made 非官方作品。歌曲由 YouTube 播放。本站只合成鼓聲和節拍，不儲存歌曲、歌詞或專輯圖。</small>

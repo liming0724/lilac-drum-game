@@ -132,10 +132,11 @@ const Songs = (() => {
       clearTimeout(this.timer)
       this.instance?.destroy()
       this.instance=null
+      this.sample=null
       this.container.replaceChildren()
       this.state=-1
     }
-    async mount(id) {
+    async mount(id,autoplay=true) {
       this.clear()
       const n=this.job
       try {
@@ -144,7 +145,7 @@ const Songs = (() => {
         const embed=document.createElement('div')
         this.container.replaceChildren(embed)
         const current=fn=>e=>{ if (n===this.job) fn(e) }
-        const options={playsinline:1,controls:1,rel:0,autoplay:1}
+        const options={playsinline:1,controls:1,rel:0,autoplay:autoplay?1:0}
         if (location.protocol.startsWith('http')) options.origin=location.origin
         this.timer=setTimeout(current(()=>this.events.fail('播放器沒有回應。請確認網路或改至 YouTube 觀看。')),14000)
         this.instance=new YT.Player(embed,{
@@ -153,7 +154,8 @@ const Songs = (() => {
             onReady:current(e=>{
               clearTimeout(this.timer)
               this.events.ready()
-              e.target.playVideo()
+              // Some clients only expose the duration once playback has begun.
+              if (autoplay || !this.duration) e.target.playVideo()
             }),
             onStateChange:current(e=>{
               this.state=e.data
@@ -173,8 +175,17 @@ const Songs = (() => {
         })
       } catch (err) { if (n===this.job) this.events.fail(err.message) }
     }
+    get duration() {
+      const duration=this.instance?.getDuration?.()
+      return Number.isFinite(duration) && duration>0 ? duration:0
+    }
+    get position() { return this.instance?.getCurrentTime?.()||0 }
+    seek(time) {
+      this.sample=null
+      this.instance.seekTo(time,true)
+    }
     get time() {
-      const t=this.instance?.getCurrentTime?.()||0
+      const t=this.position
       const now=performance.now()/1000
       // Some IFrame clients update getCurrentTime in coarse steps. Interpolate
       // between fresh samples, never advancing indefinitely on a stalled player.

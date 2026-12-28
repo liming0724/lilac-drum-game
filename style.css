@@ -27,7 +27,7 @@ body {
   overscroll-behavior:none;
   -webkit-text-size-adjust:100%;
 }
-button,input { font:inherit; color:inherit }
+button,input,select { font:inherit; color:inherit }
 button,a { touch-action:manipulation; cursor:pointer; -webkit-user-select:none; user-select:none }
 button,a,header,h1,h2,nav,.stage-top,.deck,.row,.deck-label,.live,.tempo-controls,.track,.sync,.beats,.titlebar,.total,#levels {
   display:flex; align-items:center;
@@ -36,7 +36,7 @@ button,a { justify-content:center; background:none; border:0; padding:0; text-de
 button { min-height:40px; border-radius:10px; transition:background-color .14s,transform .14s,filter .14s }
 button:active { transform:scale(.963) }
 button:disabled { opacity:.4; cursor:default }
-button:focus-visible,a:focus-visible,input:focus-visible { outline:2px solid #ffa485; outline-offset:3px }
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible { outline:2px solid #ffa485; outline-offset:3px }
 button.soft { background:var(--soft); box-shadow:inset 0 0 0 1px #ffffff12; font-size:14px; padding:0 14px }
 button.primary { color:white; background:linear-gradient(120deg,#ff564b,#f63737); box-shadow:inset 0 1px 1px #ffbdb53d,0 5px 20px #e030352e; padding:0 24px; min-height:46px; letter-spacing:.04em }
 button.primary svg { width:17px }
@@ -76,6 +76,7 @@ main {
 }
 #stage {
   background:#111215;
+  container:stage / inline-size;
   position:relative;
   isolation:isolate;
   display:grid;
@@ -319,15 +320,28 @@ main {
   border-radius:18px;
   box-shadow:inset 0 0 0 1px #ffffff14,0 10px 25px #0002;
 }
-.deck-label { gap:12px; margin-right:auto }
+.deck-label { gap:12px; margin-right:auto; white-space:nowrap }
 .deck-label svg { color:#ffbe6f; width:26px; height:26px }
 .deck small { font-size:12px }
 #levels { background:#101115; padding:4px; gap:2px; border-radius:11px }
 #levels button { min-height:35px; border-radius:8px; color:var(--gray); padding:0 clamp(12px,1.4vw,23px); font-size:14px }
 #levels [aria-pressed=true] { color:#fff; background:#383a42; box-shadow:inset 0 1px #ffffff15 }
+#section {
+  cursor:pointer;
+  min-width:0;
+  height:42px;
+  padding:0 8px;
+  background:#101115;
+  border:1px solid #ffffff26;
+  border-radius:10px;
+  font-size:14px;
+  font-weight:650;
+}
+#practice { padding-inline:11px }
 #progress b { display:block; font-size:21px; font-variant-numeric:tabular-nums; line-height:1.25 }
-#progress .guide { margin-left:auto; min-width:30%; text-align:right }
+#progress .guide { margin-left:auto; min-width:30%; text-align:right; line-height:1.25 }
 #progress span { font-size:14px }
+#songTime { color:#c2c1c9; margin-left:10px; font-variant-numeric:tabular-nums; white-space:nowrap }
 progress { display:block; width:100%; height:5px; margin-top:6px; accent-color:var(--red) }
 aside {
   display:flex;
@@ -581,3 +595,36 @@ dialog label,#mapping>div,#stats>div,#custom>div,#songs button { display:flex; a
 #sources small { display:block; margin:3px 0; font-size:13px }
 #sources a { display:inline-block; color:#ffaaa3; font-size:13px; margin:5px 14px 0 0 }
 @media(max-width:365px) { h1 { font-size:16px } }
+
+@container stage (max-width:880px) {
+  #setup { justify-content:space-between; gap:8px; padding-inline:10px }
+  .deck-label { display:none }
+  #levels button,#practice { padding-inline:10px }
+  #start { padding-inline:12px }
+}
+@container stage (max-width:570px) {
+  #setup { gap:6px; padding:7px }
+  #levels button,#practice,#start,#section { font-size:12px; padding-inline:5px }
+  #levels { flex:1 }
+  #levels button { flex:1 }
+  #start svg { display:none }
+  #songTime { display:block; margin:0 }
+  #progress .guide { max-width:42%; min-width:0 }
+  #upcoming { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+}
+@media(max-width:480px) and (orientation:portrait), (max-width:685px) and (orientation:landscape) {
+  #stage:not(.playing) { --deck:112px }
+  #setup { display:grid; grid-template-columns:1.2fr 1fr }
+  #levels button,#section,#practice,#start { font-size:14px }
+  #section,#practice,#start { min-height:38px; height:100% }
+  #practice { grid-row:2; grid-column:1 }
+  #start { grid-row:2; grid-column:2 }
+  #start svg { display:block }
+  .with-video #start { grid-column:1/-1 }
+  .playing .cue-hint { font-size:11px }
+}
+@media(max-width:685px) and (orientation:landscape) {
+  #stage:not(.playing) { --deck:96px }
+  #levels button,#section,#practice,#start { font-size:12px; min-height:30px }
+  #progress { padding-block:3px }
+}

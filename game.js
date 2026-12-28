@@ -38,6 +38,7 @@
     toastTimer=setTimeout(()=>$('notice').hidden=true,2700)
   }
   function show(id) {
+    if (waitingSince!==null) waitForDuration(false)
     page=id
     for (const key in pages) $(key).hidden=key!==id
     $('title').textContent=pages[id]
@@ -116,6 +117,7 @@
   const levels=all('#levels button')
   let song={...Songs.list[0]},tempo=115,calibration={bpm:115,offset:0},click=false,anchor=stamp(),taps=[]
   let round=null,history=null,paused=false,holding=false,videoRound=false,freeze=0
+  let waitingSince=null,knownDuration=0,localOrigin=0,counting=false,seeking=false
   let previousTime=0,previousStamp=0,lastTick=-1,lastBeat=-1,lastName='',tapTime=0
   let selecting=0,loading=false,mounted=false,prevScore=-1
   const songIdentity=entry=>entry.key || [entry.artist,entry.title].join('|')
@@ -173,6 +175,16 @@
     lastTick=-1
     lastBeat=-1
     updateVersionControl()
+    knownDuration=0
+    const select=$('section')
+    select.replaceChildren()
+    for (const {id,name} of [{id:'full',name:'整首歌曲'},...R.form(song.key)]) {
+      const option=element('option',name)
+      option.value=id
+      select.append(option)
+    }
+    select.value='full'
+    bestLabel()
   }
   function clearCalibration() {
     if (round) return
@@ -183,11 +195,19 @@
     save()
     notice('已清除 '+song.title+' 的 '+sourceLabel(song)+' 校準')
   }
-  const account=()=>String(level)+'-'+tempo
+  const account=(video=true)=>[song.id,video?'video':'practice',level,tempo,$('section').value].join('|')
+  const timeText=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
   function bestLabel() {
-    const high=best[account()]
-    $('best').textContent=high?'最佳 '+high.toLocaleString('en-US'):'16 小節'
+    const high=best[account()] || (!mounted && best[account(false)])
+    let label='整首或單段'
+    if (knownDuration) {
+      const plan=R.arrangement(song.key,tempo,knownDuration,calibration.offset)
+      const part=plan.sections.find(s=>s.id===$('section').value)
+      label=part?timeText(part.start)+' – '+timeText(part.end):timeText(knownDuration)
+    }
+    $('best').textContent=high?'最佳 '+high.toLocaleString('en-US'):label
   }
+  $('section').addEventListener('change',bestLabel)
   function changeLevel(n) {
     if (round) return
     level=n
@@ -206,9 +226,15 @@
     $('listen').querySelector('use').setAttribute('href',playing?'#pause':'#play')
     $('listen').disabled=loading
   }
+  function waitForDuration(active) {
+    waitingSince=active?stamp():null
+    $('startLabel').textContent=active?'取消挑戰':'開始挑戰'
+  }
   function setMount(v) {
     mounted=v
     if (v) anchor=calibration.offset
+    else waitForDuration(false)
+    $('practice').hidden=v
     $('eject').hidden=!v
     document.body.classList.toggle('with-video',v)
     $('player').hidden=!v
@@ -242,22 +268,29 @@
         listenButton('暫停',true)
         if (round&&!videoRound) cancel('已開始 MV，請對拍後重新挑戰。')
         if (videoRound) {
-          if (paused) { player.pause(); return }
-          if (!holding && Math.abs(previousTime-player.time)>.65) {
+          if (paused || counting) { player.pause(); return }
+          if (seeking) return
+          if (Math.abs(previousTime-player.time)>.65) {
             cancel('已偵測到影片跳轉，請重新對拍。')
             return
           }
           holding=false
           previousStamp=stamp()
           previousTime=player.time
-          $('mode').textContent='跟拍挑戰'
+          $('mode').textContent=round.sectionAt(previousTime).name
         } else resetClock()
       } else if (n===3) {
         status('影片緩衝中…')
-        if (videoRound) { holding=true; $('mode').textContent='等待影片' }
+        if (videoRound && !counting) { holding=true; $('mode').textContent='等待影片' }
       } else if (n===2 || n===0 || n===5 || n===-1) {
         listenButton(n===0?'重播 '+sourceLabel(song):idleListenLabel())
-        if (n===0 && videoRound) cancel('影片已播完，這輪未計分。')
+        if (videoRound && (counting || seeking)) return
+        if (n===0 && videoRound) {
+          // ENDED can arrive between the last animation frame and the last beat.
+          const expected=previousTime+(stamp()-previousStamp)*player.speed
+          if (expected>=round.plan.duration-.8 && round.end===round.plan.duration) finish()
+          else cancel('影片提早結束，這輪未計分。')
+        }
         if (n===2 && videoRound && !paused) pauseRound()
         if (!round) resetClock()
       }
@@ -265,6 +298,7 @@
   })
   function playVideo() {
     activate()
+    if (videoRound && counting) { pauseRound(); return }
     if (player.state===1) { player.pause(); return }
     if (round && !videoRound) { notice('請先完成或結束本輪，再切換到 MV。'); return }
     if (mounted) { player.play(); return }
@@ -273,7 +307,7 @@
     setMount(true)
     listenButton('載入中')
     status('正在載入 YouTube…')
-    player.mount(song.id)
+    player.mount(song.id,waitingSince===null)
   }
   bind('poster',playVideo)
   bind('listen',playVideo)
@@ -288,6 +322,7 @@
   })
   function clock() {
     if (paused) return freeze
+    if (round && (!videoRound || counting)) return stamp()-localOrigin
     return (videoRound || (!round && mounted && player.state!==-1)) ? player.time : stamp()
   }
   function resetClock(clearTaps=true) {
@@ -329,6 +364,7 @@
     if (mounted && song.id) {
       calibration={bpm:tempo,offset:normalOffset(clock(),tempo)}
       storeCalibration()
+      bestLabel()
       anchor=calibration.offset
       taps=[]
       lastTick=-1
@@ -479,45 +515,70 @@
     return next.map(n=>R.byId[n.id].name).join('＋')
   }
   function lock(active) {
-    for (const key of ['bpm','slower','faster','tap','align','clearCalibration','version','songsBtn','settingsBtn','helpBtn']) $(key).disabled=active
+    for (const key of ['bpm','slower','faster','tap','align','clearCalibration','version','songsBtn','settingsBtn','helpBtn','section']) $(key).disabled=active
     $('setup').hidden=active
     $('progress').hidden=!active
     $('mode').textContent=active?'跟拍挑戰':'自由演奏'
     showLanes(active)
   }
-  function start() {
+  function start(withVideo) {
     if (round || !activate()) return
-    if (mounted && player.state!==1) { notice('要跟 MV 挑戰，請先從播放器播放。'); return }
-    hide()
-    videoRound=player.state===1
-    paused=holding=false
-    const now=clock()
-    const interval=60/tempo
-    let startTime
-    if (videoRound) {
-      // A video challenge is tied to the saved phase of the current video.
-      // Choose the next absolute bar so pausing or buffering never moves it.
-      const origin=calibration.offset
-      const bar=interval*4
-      startTime=origin+(Math.floor((now-origin)/bar)+1)*bar
-    } else {
-      anchor=now+.09
-      const index=Math.ceil(((now-anchor)/interval+3.8)/4)*4
-      startTime=anchor+index*interval
+    if (waitingSince!==null) {
+      waitForDuration(false)
+      status()
+      return
     }
-    round=new R.Challenge(level,tempo,startTime)
+    hide()
+    if (!withVideo) {
+      const bars=R.form(song.key).reduce((sum,s)=>sum+s.weight,0)
+      begin(false,knownDuration || (song.key==='iu-lilac'?214:bars*240/tempo))
+    } else if (mounted && !loading && player.duration) {
+      begin(true,player.duration)
+    } else {
+      waitForDuration(true)
+      if (!mounted) playVideo()
+      else if (!loading && player.state!==1) player.play()
+      status('正在讀取影片長度…')
+    }
+  }
+  function begin(withVideo,duration) {
+    waitForDuration(false)
+    if (withVideo) {
+      knownDuration=duration
+      status()
+    }
+    const plan=R.arrangement(song.key,tempo,duration,knownDuration?calibration.offset:0)
+    const scope=$('section').value
+    if (scope!=='full' && !plan.sections.some(s=>s.id===scope)) {
+      notice('影片太短，請選「整首歌曲」練習。')
+      return
+    }
+    round=new R.Challenge(level,plan,scope)
+    videoRound=withVideo
+    paused=holding=seeking=false
+    counting=true
+    // Count in on a local clock with the video parked at its exact cue.
+    // On playback, the IFrame becomes the only source of song time again.
+    anchor=round.start-4*round.interval
+    localOrigin=stamp()+.09-anchor
+    if (videoRound) {
+      player.pause()
+      player.seek(round.seekTime)
+    }
     lastTick=-1
+    lastBeat=-1
     prevScore=-1
-    previousTime=now
+    previousTime=round.seekTime
     previousStamp=stamp()
     lock(true)
-    update(now-prefs.delay/1000)
+    $('bar').max=duration
+    update(clock())
     $('stage').scrollIntoView({block:'nearest'})
   }
   function clear() {
     lock(false)
     round=null
-    paused=holding=videoRound=false
+    paused=holding=videoRound=counting=seeking=false
     $('verdict').textContent=''
     lastName=''
     bestLabel()
@@ -530,44 +591,45 @@
   }
   function pauseRound() {
     if (!round || paused) return
-    freeze=clock()
+    freeze=holding?previousTime:clock()
     paused=true
     if (videoRound && player.state===1) player.pause()
-    $('resumeText').textContent=R.levels[level]+' · '+tempo+' BPM　｜　第 '+clamp(Math.floor(round.position(freeze)/4)+1,1,16)+' 小節'
+    $('resumeText').textContent=R.levels[level]+' · '+tempo+' BPM　｜　'+round.sectionAt(freeze).name+' · '+timeText(Math.max(round.seekTime,freeze))
     show('break')
   }
   function resume() {
     if (!round || !paused || !activate()) return
-    if (videoRound && Math.abs(player.time-freeze)>.65) {
+    if (videoRound && !counting && !seeking && Math.abs(player.time-freeze)>.65) {
       cancel('影片已跳轉，請重新開始同步挑戰。')
       return
     }
     hide()
     paused=false
-    if (videoRound) {
+    if (videoRound && !counting) {
       holding=player.state!==1
       if (holding) {
         $('mode').textContent='等待播放'
         player.play()
       }
-    } else {
-      const shift=stamp()-freeze
-      round.start+=shift
-      anchor+=shift
-    }
-    previousTime=clock()
+    } else localOrigin=stamp()-freeze
+    previousTime=counting?round.seekTime:freeze
     previousStamp=stamp()
   }
   function finish() {
+    round.advance(Infinity)
     history=round
     const {rank,score,counts,maxCombo,extra}=history
-    const record=score>(best[account()]||0)
-    if (record) { best[account()]=score; save() }
-    if (videoRound) player.pause()
+    const key=account(videoRound)
+    const record=score>(best[key]||0)
+    if (record) { best[key]=score; save() }
+    const stopVideo=videoRound && player.state!==0
+    $('bar').value=round.end
     clear()
+    if (stopVideo) player.pause()
+    resetClock()
     $('rank').textContent=rank
     $('finalScore').textContent=score.toLocaleString('en-US')
-    $('summary').textContent=R.levels[level]+' · '+tempo+' BPM'+(record?' · 刷新紀錄！':'')
+    $('summary').textContent=history.name+' · '+R.levels[level]+' · '+tempo+' BPM'+(record?' · 刷新紀錄！':'')
     $('stats').replaceChildren()
     const nums=[...counts,extra,maxCombo,history.notes.length]
     ;['完美','良好','漏接','多敲','最高連擊','總音符'].forEach((label,i)=>{
@@ -578,21 +640,15 @@
     $('shared').textContent=''
     show('result')
   }
-  bind('start',start)
+  bind('start',()=>start(true))
+  bind('practice',()=>start(false))
   bind('pauseBtn',pauseRound)
   bind('quit',()=>cancel())
   bind('resume',resume)
   bind('clearCalibration',clearCalibration)
-  bind('again',()=>{
-    hide()
-    if (mounted && player.state!==1) {
-      notice('請播放影片後再按「開始挑戰」。')
-      return
-    }
-    start()
-  })
+  bind('again',()=>start(mounted))
   bind('share',async()=>{
-    const text='Lilac Beats 爵士鼓挑戰｜'+R.levels[level]+' '+tempo+' BPM，'+history.rank+' 級，'+history.score+' 分，最高 '+history.maxCombo+' 連擊！'
+    const text='Lilac Beats 爵士鼓挑戰｜'+song.title+' · '+history.name+' · '+R.levels[level]+' '+tempo+' BPM，'+history.rank+' 級，'+history.score+' 分，最高 '+history.maxCombo+' 連擊！'
     const url=location.protocol.startsWith('http')?location.href.split('#')[0]:''
     try {
       if (navigator.share) { await navigator.share({text,...(url?{url}:{})}); return }
@@ -651,7 +707,7 @@
   })
   kit.addEventListener('contextmenu',e=>e.preventDefault())
   document.addEventListener('keydown',e=>{
-    if (e.ctrlKey || e.metaKey || e.isComposing || e.target.tagName==='INPUT') return
+    if (e.ctrlKey || e.metaKey || e.isComposing || ['INPUT','SELECT'].includes(e.target.tagName)) return
     if (page) {
       if (page==='break' && e.code==='KeyP' && !e.repeat) resume()
       return
@@ -669,49 +725,97 @@
   })
 
   function light(now) {
-    const origin=mounted ? calibration.offset : anchor
+    const origin=mounted && !counting ? calibration.offset : anchor
     const beat=Math.floor((now-origin)*tempo/60)
     if (beat!==lastBeat) {
       beats.forEach((el,i)=>el.classList.toggle('on',i===((beat%4)+4)%4))
       lastBeat=beat
     }
-    const pulse=click || (round && !videoRound)
+    const pulse=counting || click || (round && !videoRound)
     if (pulse && beat>=0 && beat!==lastTick && drums.ctx?.state==='running') {
       drums.hit('tick',beat%4===0?.78:.5,0,0,beat%4===0)
       lastTick=beat
     }
   }
   function update(now) {
-    const pos=round.position(now)
-    const misses=round.advance(now)
+    // Don't let an extrapolated IFrame sample cut off the end of the video.
+    if (now>=round.end && (!videoRound || round.end<round.plan.duration || player.position>=round.end)) {
+      finish()
+      return
+    }
+    const adjusted=now-prefs.delay/1000
+    const pos=round.position(adjusted)
+    const misses=round.advance(adjusted)
     if (misses.length) feedback('漏接',true)
-    if (pos>=R.beats) { finish(); return }
     const targets=drawNotes(pos)
-    const count=videoRound ? Math.ceil(-pos) : Math.min(4,Math.ceil(-pos))
-    const label=pos<0?'準備 · '+count+' 拍':(targets||'收尾')+' · '+(Math.floor(pos/4)+1)+'/16'
+    const count=clamp(Math.ceil((round.start-now)/round.interval),1,4)
+    const label=counting?'準備 · '+count+' 拍':targets||'收尾'
     if (lastName!==label) $('upcoming').textContent=lastName=label
+    const current=round.sectionAt(now)
+    if ($('mode').textContent!==current.name) $('mode').textContent=current.name
     if (prevScore!==round.score) {
       $('score').textContent=round.score.toLocaleString('en-US')
       prevScore=round.score
     }
     if (+$('combo').textContent!==round.combo) $('combo').textContent=round.combo
-    $('bar').value=Math.max(pos,0)
+    const elapsed=clamp(now,round.seekTime,round.end)
+    $('bar').value=elapsed
+    const time=timeText(elapsed)+' / '+timeText(round.plan.duration)
+    if ($('songTime').textContent!==time) $('songTime').textContent=time
+  }
+  function tick() {
+    const sys=stamp()
+    if (mounted && !round) {
+      const duration=player.duration
+      if (duration && duration!==knownDuration) {
+        knownDuration=duration
+        bestLabel()
+      }
+      if (waitingSince!==null) {
+        if (!loading && duration) begin(true,duration)
+        else if (sys-waitingSince>20) {
+          waitForDuration(false)
+          status('未取得影片長度，請確認影片可以播放後再試。')
+        }
+      }
+    }
+    if (paused) return
+    if (counting && clock()>=round.seekTime) {
+      counting=false
+      if (videoRound) {
+        seeking=holding=true
+        previousStamp=sys
+        $('mode').textContent='等待播放'
+        player.play()
+      }
+    }
+    if (seeking) {
+      // A seek can emit PLAYING before getCurrentTime reflects the new cue.
+      if (player.state===1 && Math.abs(player.position-round.seekTime)<.6) {
+        seeking=holding=false
+        previousTime=player.time
+        previousStamp=sys
+      } else if (sys-previousStamp>15) {
+        cancel('播放器未能定位，請確認影片可播放後再試。')
+      }
+    }
+    if (holding) return
+    const now=clock()
+    if (videoRound && !counting && Math.abs(now-previousTime-(sys-previousStamp)*player.speed)>.62) {
+      cancel('影片播放位置已跳轉，已停止計分，請重新對拍。')
+      return
+    }
+    light(now)
+    if (round) update(now)
+    if (!counting) previousTime=now
+    previousStamp=sys
   }
   function frame() {
-    if (!paused && !holding) {
-      const now=clock(), sys=stamp()
-      if (videoRound && Math.abs(now-previousTime-(sys-previousStamp)*player.speed)>.62) {
-        cancel('影片播放位置已跳轉，已停止計分，請重新對拍。')
-      } else {
-        light(now)
-        if (round) update(now-prefs.delay/1000)
-      }
-      previousStamp=sys
-      previousTime=now
-    }
+    tick()
     requestAnimationFrame(frame)
   }
   function background() {
+    waitForDuration(false)
     pauseRound()
     if (player.state===1) player.pause()
     if (click) metronome(false)
