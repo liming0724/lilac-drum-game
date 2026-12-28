@@ -27,7 +27,14 @@ for (const w of [180,192,512]) {
 for (const drum of R.instruments) {
   const {id,x,y,ry}=drum
   assert.equal(R.touch(x,y).drum.id,id)
-  assert.equal(R.touch(x,y+(id==='kick'?35:ry*.35)).drum.id,id)
+  const center=y+(id==='kick'?35:ry*.35)
+  assert.equal(R.touch(x,center).drum.id,id)
+  // The challenge badge spans at most 8% of the 1200-unit kit.
+  const radius=1200*.08/2
+  for (let i=0;i<360;i++) {
+    const a=i*Math.PI/180
+    assert.equal(R.touch(x+radius*Math.cos(a),center+radius*Math.sin(a))?.drum.id,id)
+  }
   if (id!=='kick') {
     const file=read('studio/'+id+'.webp')
     assert.equal(file.toString('ascii',8,12),'WEBP')
@@ -44,9 +51,17 @@ assert.equal(R.bpm([0,.52,1.04]),null)
 assert.equal(R.bpm([0,.5,1,1.5]),120)
 assert.equal(R.bpm([0,.5,1,2,2.5,3]),120)
 assert.equal(R.bpm([0,1,2,3,4].map(n=>n*60/115)),115)
+const laneOrder=[
+  ['snare','kick'],
+  ['hat','snare','tom1','kick','tom2','floor'],
+  ['hat','crash','snare','tom1','splash','kick','tom2','floor','ride']
+]
 for (const level of [0,1,2]) {
   for (const tempo of [40,115,173,240]) {
     const c=new R.Challenge(level,tempo,1000)
+    assert.deepEqual(c.lanes.map(d=>d.id),laneOrder[level])
+    assert.deepEqual(c.preview(-R.previewBeats-.01),[])
+    assert.deepEqual(c.preview(-R.previewBeats),c.notes.filter(n=>n.beat===0))
     const keys=new Set()
     for (const n of c.notes) {
       const key=n.id+'-'+n.beat
@@ -54,17 +69,29 @@ for (const level of [0,1,2]) {
       keys.add(key)
       const t=c.start+n.beat*c.interval
       c.advance(t)
+      const visible=c.preview(c.position(t))
+      assert.equal(visible[0],n)
+      assert(visible.every(v=>v.beat<=n.beat+R.previewBeats && v.grade===undefined))
       assert.equal(c.hit(n.id,t).grade,0)
+      assert(!c.preview(c.position(t)).includes(n))
     }
     assert.equal(c.score,1000000)
     assert.equal(c.rank,'S+')
     assert.equal(c.maxCombo,c.notes.length)
     const idle=new R.Challenge(level,tempo,0)
     assert.equal(idle.advance(64*idle.interval).length,c.notes.length)
+    assert.deepEqual(idle.preview(64),[])
     assert.equal(idle.score,0)
   }
   console.log(R.levels[level],R.exercise(level).length,'hits, perfect and idle OK')
 }
+const chord=new R.Challenge(2,120,0)
+assert.deepEqual(chord.preview(0).filter(n=>n.id==='hat').map(n=>n.beat),[.5,1,1.5,2,2.5,3])
+assert.equal(chord.hit('kick',0).grade,0)
+assert.equal(chord.preview(0)[0].id,'crash')
+assert.deepEqual(chord.advance(chord.window+.001).map(n=>n.id),['crash'])
+assert.equal(chord.preview(.3)[0].id,'hat')
+console.log('Track order, preview boundaries, simultaneous and repeated notes OK')
 const c=new R.Challenge(0,115,1)
 assert.equal(c.hit('snare',.4),null)
 assert.equal(c.hit('kick',1.13).grade,1)

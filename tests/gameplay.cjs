@@ -35,7 +35,12 @@ class Element {
     add:k=>this.classes.add(k), remove:k=>this.classes.delete(k),
     toggle:(k,b)=>b?this.classes.add(k):this.classes.delete(k)
   }
-  append(...els){this.children.push(...els)}
+  append(...els){
+    for (const el of els) el.parentElement=this
+    this.children.push(...els)
+  }
+  remove(){this.parentElement.children=this.parentElement.children.filter(el=>el!==this)}
+  scrollIntoView(){}
   replaceChildren(...els){this.children=els}
   querySelector(q){return this.children.find(e=>e.tagName===q.toUpperCase()||e.className===q.slice(1))}
   setAttribute(k,v){this[k]=v}
@@ -111,6 +116,23 @@ function runTo(end) {
   }
 }
 const touch=(x,y)=>ids.kit.send('pointerdown',{clientX:30+x/2,clientY:25+y/2})
+const lanes=()=>ids.highway.children
+const lane=id=>lanes().find(l=>l['data-drum']===id)
+const pad=id=>ids.kit.children.find(p=>p.className==='pad' &&
+  p.children[0]['aria-keyshortcuts']===R.byId[id].key)
+const notes=id=>lane(id).querySelector('.rail').children
+const offset=n=>parseFloat(n.style.transform.slice('translateY('.length))
+const positions=()=>lanes().map(l=>notes(l['data-drum']).map(offset))
+function checkFreePlay(){
+  assert(ids.highway.hidden)
+  assert.equal(lanes().length,0)
+  assert(!ids.stage.classes.has('playing'))
+  for(const drum of R.instruments) {
+    const p=pad(drum.id)
+    assert(!p.classes.has('in-chart') && !p.classes.has('next') && !p.classes.has('on-beat'))
+    assert.equal(p.children[0].textContent,drum.key)
+  }
+}
 async function exercise() {
   await flush()
   touch(602,707)
@@ -125,17 +147,77 @@ async function exercise() {
   ids.volume.send('input')
   ids.close.send()
   assert.equal(stored.prefs.volume,68)
+  // Two lanes, including a delay adjustment and a second run with six lanes.
+  ids.delay.value=120
+  ids.delay.send('input')
+  ids.start.send()
+  assert.deepEqual(lanes().map(l=>l['data-drum']),['snare','kick'])
+  const first=now+.09+4*60/115+.12
+  runTo(first-1.5*60/115)
+  const kick=notes('kick')[0]
+  assert(Math.abs(offset(kick)+50)<1e-6)
+  runTo(first-.12)
+  assert(offset(kick)<0 && offset(kick)>-50)
+  assert(pad('kick').classes.has('next'))
+  assert(!pad('snare').classes.has('next'))
+  runTo(first)
+  assert(Math.abs(offset(kick))<1e-6)
+  key('Space')
+  runTo(first+.01)
+  assert(!notes('kick').includes(kick))
+  assert.equal(ids.verdict.textContent,'完美')
+  ids.pauseBtn.send()
+  ids.quit.send()
+  checkFreePlay()
+  ids.delay.value=0
+  ids.delay.send('input')
+  levels[1].send()
+  ids.start.send()
+  assert.equal(lanes().length,6)
+  runTo(now+2.25)
+  assert.equal(notes('hat').length,3)
+  assert(!lane('ride'))
+  ids.pauseBtn.send()
+  ids.quit.send()
+  checkFreePlay()
   levels[2].send()
   ids.start.send()
   const zero=now+.09+4*60/115
+  assert.equal(ids.highway.hidden,false)
+  assert.equal(lanes().length,9)
+  const tones=new Set()
+  for (const drum of R.instruments) {
+    const track=lane(drum.id)
+    const tone=track.style['--tone']
+    assert.match(tone,/^#[0-9a-f]{6}$/i)
+    assert.equal(tone,pad(drum.id).style['--tone'])
+    assert(pad(drum.id).classes.has('in-chart'))
+    assert.equal(track.querySelector('.caption').textContent,drum.name)
+    tones.add(tone)
+  }
+  assert.equal(tones.size,9)
+  runTo(zero-.15)
+  assert.equal(offset(notes('kick')[0]),offset(notes('crash')[0]))
+  assert(pad('kick').classes.has('next') && pad('crash').classes.has('next'))
+  assert(notes('hat').length>1)
+  assert(offset(notes('hat')[0])>offset(notes('hat')[1]))
+  ids.toggleKeys.send()
+  assert.equal(notes('kick')[0].children[0].textContent,'大鼓')
+  assert.equal(pad('kick').children[0].textContent,'大鼓')
+  ids.toggleKeys.send()
+  assert.equal(pad('kick').children[0].textContent,'J')
   let i=0
   for (const n of R.exercise(2)) {
     runTo(zero+n.beat*60/115)
     const drum=R.byId[n.id]
+    const block=notes(n.id)[0]
+    assert(Math.abs(offset(block))<1e-6)
+    assert.equal(block.children[0].textContent,drum.key)
     if (i++%2) touch(drum.x,drum.y)
     else key('Key'+drum.key)
   }
   runTo(zero+64*60/115+.1)
+  checkFreePlay()
   assert.equal(ids.rank.textContent,'S+')
   assert.equal(ids.finalScore.textContent,'1,000,000')
   assert.equal(stored.best['2-115'],1000000)
@@ -143,14 +225,23 @@ async function exercise() {
   assert(shared.includes('1000000') && shared.includes('lilac-drum-game'))
   ids.close.send()
   ids.start.send()
+  runTo(now+.09+4*60/115+.01)
+  assert(pad('crash').classes.has('on-beat') && lane('kick').classes.has('on-beat'))
+  runTo(now+.16)
+  assert(!notes('crash').length && !pad('crash').classes.has('on-beat'))
+  assert.equal(ids.verdict.textContent,'漏接')
   runTo(now+4)
   document.hidden=true
   document.send('visibilitychange')
   assert.equal(ids.break.hidden,false)
   const position=ids.bar.value
+  const frozen=positions()
   runTo(now+6)
   assert.equal(ids.bar.value,position)
+  assert.deepEqual(positions(),frozen)
   ids.resume.send()
+  runTo(now+.02)
+  assert.notDeepEqual(positions(),frozen)
   runTo(now+44)
   assert.equal(ids.finalScore.textContent,'0')
   ids.close.send()
@@ -170,11 +261,14 @@ async function exercise() {
   runTo(now+6)
   youtube.change(3)
   const pos=ids.bar.value
+  const buffered=positions()
   runTo(now+4)
   assert.equal(ids.bar.value,pos)
+  assert.deepEqual(positions(),buffered)
   youtube.change(1)
   runTo(now+1)
   assert(ids.bar.value>pos)
+  assert.notDeepEqual(positions(),buffered)
   youtube.pauseVideo()
   assert(ids.modal.open)
   ids.resume.send()
@@ -183,6 +277,7 @@ async function exercise() {
   youtube.position+=5
   runTo(now+.1)
   assert.equal(ids.progress.hidden,true)
+  checkFreePlay()
   youtube.fire('onError',150)
   assert(ids.playerMsg.textContent.includes('不允許'))
   assert(ids.player.hidden)
@@ -220,6 +315,6 @@ async function exercise() {
   ids.clearCalibration.send()
   assert.equal(ids.bpm.value,115)
   assert.equal(stored.calibrations['iu-lilac|04tYkKUPPv4'],undefined)
-  console.log('Simulated kit, scoring, share, calibration storage, version switching, visibility, IFrame playback, buffering and seeking OK')
+  console.log('Simulated tracks, drum colors, timing, delay, input, scoring, share, calibration storage, version switching, visibility, IFrame playback, buffering and seeking OK')
 }
 exercise().catch(err=>{console.error(err);process.exitCode=1})
