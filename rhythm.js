@@ -40,6 +40,7 @@ const Rhythm = (() => {
     return value>=39.5 && value<240.5 ? Math.round(value) : null
   }
   const bars=16
+  const previewBeats=3
   const beats=bars*4
   function exercise(level) {
     const notes=[]
@@ -67,6 +68,8 @@ const Rhythm = (() => {
   class Challenge {
     constructor(level,bpm,start) {
       this.notes=exercise(level)
+      // Keep the kit's drawing and hit-test order intact. Tracks follow the kit from left to right.
+      this.lanes=[...new Set(this.notes.map(n=>byId[n.id]))].sort((a,b)=>a.x-b.x)
       this.level=level
       this.start=start
       this.interval=60/bpm
@@ -79,6 +82,15 @@ const Rhythm = (() => {
       return this.score===1000000?'S+':this.score>=950000?'S':this.score>=850000?'A':this.score>=700000?'B':'C'
     }
     position(now) { return (now-this.start)/this.interval }
+    preview(pos) {
+      const notes=[]
+      for (let i=this.cursor;i<this.notes.length;i++) {
+        const n=this.notes[i]
+        if (n.beat>pos+previewBeats) break
+        if (n.grade===undefined) notes.push(n)
+      }
+      return notes
+    }
     finish(note,grade) {
       note.grade=grade
       this.points+=[100,65,0][grade]
@@ -122,6 +134,6 @@ const Rhythm = (() => {
       return {grade:3}
     }
   }
-  return {instruments,byId,byKey,touch,bpm,levels,beats,bars,exercise,Challenge}
+  return {instruments,byId,byKey,touch,bpm,levels,beats,bars,previewBeats,exercise,Challenge}
 })()
 if (typeof module!=='undefined') module.exports=Rhythm

@@ -176,23 +176,8 @@ main {
   touch-action:none;
 }
 .hide-keys .pad button { opacity:0 }
-.hide-keys .pad button:focus-visible,.pad.due button { opacity:1 }
+.hide-keys .pad button:focus-visible { opacity:1 }
 .pad.flash button { background:#b62421; border-color:#ffafa1 }
-.pad.due::before,.pad.due::after {
-  content:"";
-  width:60%; aspect-ratio:1;
-  position:absolute;
-  border-radius:50%;
-  border:3px solid white;
-  box-shadow:0 0 10px #ff5247,inset 0 0 10px #ff382e;
-}
-.pad.due::after {
-  transform:scale(var(--scale));
-  border-color:#ff3932;
-  background:#ff34222e;
-  box-shadow:0 0 8px #ff321c;
-}
-.pad.flash::before { background:#ffe8d987 }
 .flare {
   aspect-ratio:1;
   width:14%;
@@ -202,17 +187,128 @@ main {
   animation:flare .24s ease-out both;
 }
 @keyframes flare { from { transform:scale(.44) } to { transform:scale(1.22); opacity:0 } }
-#verdict {
-  position:absolute;
-  top:0;
-  left:50%;
-  translate:-50% -15%;
+#verdict,.cue-hint,.playing #instrument,.playing #meter { display:none }
+.playing .stage-top { justify-content:space-between; gap:4px; white-space:nowrap }
+.playing #verdict { display:block; font-size:clamp(12px,2.2vh,21px); font-weight:850 }
+.playing .cue-hint { display:block; color:#f3f2fa }
+
+/* The rails end at the white line. Captions sit outside the clipped note area. */
+.playing .board { flex-direction:column; container-type:size }
+.playing #kit { width:min(96cqw,100cqh); container-type:inline-size }
+#highway {
+  --caption:clamp(22px,5cqh,32px);
+  position:relative;
+  display:flex;
+  flex:1;
+  width:min(95cqw,max(108cqh,420px));
+  margin:clamp(3px,1.2cqh,10px) 0;
+  padding-bottom:var(--caption);
+  border-radius:12px;
+  overflow:hidden;
   pointer-events:none;
-  font-weight:850;
-  color:#ffdf9e;
-  text-shadow:0 2px 6px #000,0 0 14px #000;
-  font-size:clamp(20px,3vh,38px);
+  background:linear-gradient(#090a10,#1a1b28 75%,#12131a);
+  box-shadow:0 4px 14px #0006,inset 0 0 0 1px #ffffff24;
+}
+#highway:has(>.lane:nth-child(2):last-child) { max-width:min(86cqw,420px) }
+#highway::after {
+  content:"";
+  position:absolute;
+  bottom:var(--caption);
+  inset-inline:0;
+  height:3px;
+  translate:0 50%;
+  background:white;
+  box-shadow:0 0 8px #dfedffb3;
+}
+.lane { flex:1; position:relative; container:lane / inline-size }
+.lane+.lane { box-shadow:-1px 0 #ffffff24 }
+.rail {
+  position:absolute;
+  inset:0;
+  overflow:hidden;
+  background:repeating-linear-gradient(0deg,#ffffff12 0 1px,transparent 1px 33.333%);
+}
+.rail::before {
+  content:"";
+  position:absolute;
+  inset:0;
+  background:linear-gradient(transparent,var(--tone));
+  opacity:.11;
+}
+.lane.on-beat .rail::before { opacity:.42 }
+.caption {
+  position:absolute;
+  top:100%;
+  width:100%;
+  font-size:clamp(12px,3cqh,14px);
+  line-height:var(--caption);
+  font-weight:750;
+  text-align:center;
+  color:var(--tone);
   white-space:nowrap;
+}
+.lane.on-beat .caption { color:#0d1017; background:var(--tone) }
+@container lane (max-width:62px) {
+  .caption { font-size:0 }
+  .caption::before { content:attr(data-short); font-size:12px }
+}
+.fall { position:absolute; inset:auto 0 0; height:100%; will-change:transform }
+.note {
+  display:grid;
+  place-items:center;
+  position:absolute;
+  inset-inline:6%;
+  bottom:0;
+  height:min(14%,25px);
+  border-radius:5px;
+  background:linear-gradient(#fff4,transparent 55%),var(--tone);
+  box-shadow:inset 0 1px 0 #ffffff8c,inset 0 -2px 0 #0002,0 2px 4px #0005;
+  color:#0a1019;
+  font:850 clamp(10px,2.6cqh,15px)/1 system-ui,sans-serif;
+}
+.playing .pad.in-chart button {
+  /* Keep the entire marker within the original strike area, including Splash. */
+  --size:min(8cqw,48px);
+  width:var(--size);
+  height:var(--size);
+  opacity:1;
+  color:#0a1019;
+  background:var(--tone);
+  border:1px solid #17141ccc;
+  box-shadow:0 2px 5px #08081899,inset 0 1px 1px #fff8;
+  border-radius:50%;
+  font-size:clamp(10px,4cqw,20px);
+  font-weight:850;
+}
+.playing .hide-keys .in-chart button { font-size:min(3.6cqw,15px) }
+.playing .pad.next button { box-shadow:0 0 12px var(--tone),0 2px 6px #000a }
+.pad.next button::before {
+  content:"";
+  position:absolute;
+  bottom:calc(100% + 3px);
+  border:solid transparent;
+  border-width:calc(var(--size) * .2) calc(var(--size) * .19) 0;
+  border-top-color:var(--tone);
+  filter:drop-shadow(0 1px 2px #000);
+}
+.playing .pad.on-beat button {
+  background:linear-gradient(#fff5,transparent),var(--tone);
+  box-shadow:0 0 20px var(--tone),inset 0 0 0 2px white;
+}
+.playing .pad.in-chart.flash button {
+  background:white;
+  box-shadow:0 0 0 3px var(--tone),0 0 18px var(--tone);
+}
+/* Keep eighth notes distinct on shallow screens. The leading edge still lands at zero. */
+@container (max-height:350px) {
+  #highway { --caption:19px; margin-block:2px; border-radius:7px }
+  .fall { height:150% }
+  .note { border-radius:3px }
+  .rail { background-size:100% 150% }
+}
+@container (max-height:230px) {
+  .fall { height:200% }
+  .rail { background-size:100% 200% }
 }
 .deck {
   align-self:center;
@@ -363,6 +459,13 @@ dialog label,#mapping>div,#stats>div,#custom>div,#songs button { display:flex; a
   #stage { grid-template-rows:40px auto var(--deck) }
   .board { height:65vw; max-height:58vh; container-type:normal }
   #kit { width:min(100%,88vh) }
+  .playing .board {
+    --available:calc(var(--height) - var(--head) - var(--deck) - 40px - var(--safeT) - var(--safeB));
+    height:min(var(--available),calc(65vw + var(--height) * .29));
+    max-height:none;
+  }
+  .playing #kit { width:min(100cqw,100cqh) }
+  .with-video .playing .board { max-height:max(min(100vw,56vh),calc(var(--available) - 305px)) }
   aside { padding:0; border:0; border-top:1px solid var(--rule); overflow:visible; gap:0 }
   .music { display:flex; flex-direction:column; position:relative; padding:14px 5% }
   .music-heading { position:absolute; right:5%; top:50%; transform:translateY(-50%) }
@@ -417,8 +520,8 @@ dialog label,#mapping>div,#stats>div,#custom>div,#songs button { display:flex; a
   .tempo h2 svg { width:18px }
   .tempo-controls { gap:5px }
   .pad button { width:22px; height:22px; border-radius:6px; font-size:12px }
-  #verdict { top:-18px; font-size:16px }
-  .pad.due::after,.pad.due::before { border-width:2px }
+  .playing .stage-top { padding-inline:3%; font-size:12px }
+  .playing #verdict { font-size:13px }
 }
 @media(max-width:375px) {
   #listen svg,.tempo h2 svg,.track::before { display:none }
@@ -439,7 +542,7 @@ dialog label,#mapping>div,#stats>div,#custom>div,#songs button { display:flex; a
   #stage { grid-template-rows:24px minmax(0,1fr) var(--deck) }
   .stage-top { padding-top:0; font-size:11px }
   .live,#instrument { font-size:11px }
-  #verdict { font-size:14px; top:-14px }
+  .playing #verdict { font-size:12px }
   .deck { padding:6px 8px; gap:6px; border-radius:12px; justify-content:space-around }
   .deck-label,.track a svg { display:none }
   .track a { width:16px }

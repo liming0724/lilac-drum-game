@@ -64,8 +64,24 @@
     $('motion').checked=prefs.motion
     $('toggleKeys').setAttribute('aria-pressed',String(prefs.keys))
     $('kit').classList.toggle('hide-keys',!prefs.keys)
+    if (round) {
+      for (const drum of round.lanes) pads[drum.id].badge.textContent=cueText(drum)
+      for (const [note,{block}] of blocks) block.textContent=cueText(R.byId[note.id])
+    }
     document.body.classList.toggle('reduce',prefs.motion)
   }
+  const cues={
+    kick:  ['大鼓','#44deff'],
+    snare: ['小鼓','#ff799f'],
+    hat:   ['踩鈸','#ffda50'],
+    crash: ['碎鈸','#ff9352'],
+    tom1:  ['高通','#c694ff'],
+    tom2:  ['中通','#819aff'],
+    floor: ['落地','#42e6ad'],
+    splash:['效果','#b7ec59'],
+    ride:  ['節奏','#ff92ed']
+  }
+  const cueText=drum=>prefs.keys ? drum.key : cues[drum.id][0]
   const kit=$('kit')
   kit.tabIndex=-1
   const pads={}
@@ -80,20 +96,21 @@
       Object.assign(image.style,{left:left/12+'%',top:top/7.7+'%',width:width/12+'%',height:height/7.7+'%'})
       kit.append(image)
     }
-    const ring=element('div',undefined,'pad')
-    Object.assign(ring.style,{left:x/12+'%',top:(y+(id==='kick'?35:ry*.35))/7.7+'%',width:rx/6+'%',height:ry/3.85+'%'})
+    const pad=element('div',undefined,'pad')
+    Object.assign(pad.style,{left:x/12+'%',top:(y+(id==='kick'?35:ry*.35))/7.7+'%',width:rx/6+'%',height:ry/3.85+'%'})
+    pad.style.setProperty('--tone',cues[id][1])
     const badge=element('button',key)
     badge.setAttribute('aria-label',name+' '+key)
     badge.setAttribute('aria-keyshortcuts',key)
     badge.title=name
     badge.addEventListener('click',e=>{ if (e.detail===0) strike(drum) })
-    ring.append(badge)
-    pads[id]={image,ring}
+    pad.append(badge)
+    pads[id]={image,pad,badge}
     const label=element('div')
     label.append(element('span',name),element('kbd',key))
     $('mapping').append(label)
   }
-  for (const pad of Object.values(pads)) kit.append(pad.ring)
+  for (const {pad} of Object.values(pads)) kit.append(pad)
   for (let i=0;i<9;i++) $('meter').append(element('i'))
   const beats=all('.beats i')
   const levels=all('#levels button')
@@ -398,11 +415,75 @@
     if (job===selecting && page==='library') pick(next,'自選網址的官方身分與速度未驗證。暫留目前 BPM，請跟著音樂點拍。')
   })
 
+  const highway=$('highway')
+  const blocks=new Map()
+  function showLanes(active) {
+    highway.replaceChildren()
+    blocks.clear()
+    highway.hidden=!active
+    $('stage').classList.toggle('playing',active)
+    for (const drum of round.lanes) {
+      const {id,key,name}=drum
+      const target=pads[id]
+      target.badge.textContent=active?cueText(drum):key
+      target.pad.classList.toggle('in-chart',active)
+      target.pad.classList.remove('next')
+      target.pad.classList.remove('on-beat')
+      if (!active) {
+        target.lane=null
+        target.rail=null
+        continue
+      }
+      const [short,tone]=cues[id]
+      const lane=element('div',undefined,'lane')
+      lane.style.setProperty('--tone',tone)
+      lane.setAttribute('data-drum',id)
+      const caption=element('div',name,'caption')
+      caption.setAttribute('data-short',short)
+      target.lane=lane
+      target.rail=element('div',undefined,'rail')
+      lane.append(target.rail,caption)
+      highway.append(lane)
+    }
+  }
+  function drawNotes(pos) {
+    const visible=round.preview(pos)
+    for (const [n,{carrier}] of blocks) {
+      if (!visible.includes(n)) {
+        carrier.remove()
+        blocks.delete(n)
+      }
+    }
+    for (const n of visible) {
+      if (!blocks.has(n)) {
+        const carrier=element('div',undefined,'fall')
+        const block=element('span',cueText(R.byId[n.id]),'note')
+        carrier.append(block)
+        pads[n.id].rail.append(carrier)
+        blocks.set(n,{carrier,block})
+      }
+      // The bottom edge meets the line at zero, even when a short rail clips the preview.
+      const offset=(pos-n.beat)/R.previewBeats
+      blocks.get(n).carrier.style.transform='translateY('+offset*100+'%)'
+    }
+    const beat=visible[0]?.beat
+    const next=visible.filter(n=>n.beat===beat)
+    for (const {id} of round.lanes) {
+      const {pad,lane}=pads[id]
+      const imminent=next.some(n=>n.id===id) && beat-pos<=.75
+      const onBeat=imminent && pos>=beat
+      pad.classList.toggle('next',imminent)
+      pad.classList.toggle('on-beat',onBeat)
+      lane.classList.toggle('on-beat',onBeat)
+    }
+    return next.map(n=>R.byId[n.id].name).join('＋')
+  }
   function lock(active) {
     for (const key of ['bpm','slower','faster','tap','align','clearCalibration','version','songsBtn','settingsBtn','helpBtn']) $(key).disabled=active
     $('setup').hidden=active
     $('progress').hidden=!active
     $('mode').textContent=active?'跟拍挑戰':'自由演奏'
+    showLanes(active)
   }
   function start() {
     if (round || !activate()) return
@@ -430,13 +511,13 @@
     previousTime=now
     previousStamp=stamp()
     lock(true)
-    feedback(videoRound?'跟著紅圈敲鼓':'準備四拍')
+    update(now-prefs.delay/1000)
+    $('stage').scrollIntoView({block:'nearest'})
   }
   function clear() {
+    lock(false)
     round=null
     paused=holding=videoRound=false
-    lock(false)
-    for (const {ring} of Object.values(pads)) ring.classList.remove('due')
     $('verdict').textContent=''
     lastName=''
     bestLabel()
@@ -536,11 +617,11 @@
     if (page || !activate()) return
     const now=clock()-prefs.delay/1000
     drums.hit(voice,volume,(drum.x/600-1)*.54)
-    const pad=pads[drum.id]
-    flash(pad.image,'struck')
-    pad.ring.classList.add('flash')
-    clearTimeout(pad.timer)
-    pad.timer=setTimeout(()=>pad.ring.classList.remove('flash'),118)
+    const target=pads[drum.id]
+    flash(target.image,'struck')
+    target.pad.classList.add('flash')
+    clearTimeout(target.timer)
+    target.timer=setTimeout(()=>target.pad.classList.remove('flash'),118)
     if (!prefs.motion) {
       const glow=element('div',undefined,'flare')
       glow.style.left=x/12+'%'
@@ -605,19 +686,7 @@
     const misses=round.advance(now)
     if (misses.length) feedback('漏接',true)
     if (pos>=R.beats) { finish(); return }
-    const soon={}
-    for (let j=round.cursor;j<round.notes.length;j++) {
-      const n=round.notes[j]
-      if (n.beat>pos+1.45) break
-      if (n.grade===undefined && !soon[n.id]) soon[n.id]=n
-    }
-    for (const [id,pad] of Object.entries(pads)) {
-      const note=soon[id]
-      pad.ring.classList.toggle('due',!!note)
-      if (note) pad.ring.style.setProperty('--scale',String(1+Math.max(0,note.beat-pos)*.57))
-    }
-    const first=Object.values(soon)[0]
-    const targets=Object.values(soon).filter(n=>n.beat===first?.beat).map(n=>R.byId[n.id].name).join('＋')
+    const targets=drawNotes(pos)
     const count=videoRound ? Math.ceil(-pos) : Math.min(4,Math.ceil(-pos))
     const label=pos<0?'準備 · '+count+' 拍':(targets||'收尾')+' · '+(Math.floor(pos/4)+1)+'/16'
     if (lastName!==label) $('upcoming').textContent=lastName=label
