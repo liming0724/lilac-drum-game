@@ -78,6 +78,16 @@ for (const id of [...Object.keys(D.skins),...Object.keys(D.cymbals),'tick']) {
   assert(Math.abs(pcm.at(-1))<1e-6)
 }
 assert.equal(S.videoId(S.watch(S.list[0].id)),S.list[0].id)
+assert.deepEqual(S.list.map(s=>s.id),[
+  '04tYkKUPPv4','I0_ZXHzKysc','0-q1KafFCLU','JleoAppaxi0',
+  'TgOu00Mf3kI','eOGHYnhEABA','VFo2Y_DqGTk'
+])
+assert.deepEqual(S.list.map(s=>s.bpm),[115,106,100,101,120,114,130])
+assert.equal(S.list[0].mvId,'v7bnOxV4jAc')
+assert.equal(S.list[1].mvId,'D1PvIWdJ8xo')
+assert.equal(S.list[5].mvId,'gdZLi9oWNZg')
+assert.equal(S.list[6].mvId,'ioNng23DkIM')
+assert(!S.list[2].audioId && !S.list[3].audioId && !S.list[4].audioId)
 assert.equal(S.videoId('https://youtu.be/v7bnOxV4jAc?t=2'),'v7bnOxV4jAc')
 for (const s of ['https://fake.youtube.com/watch?v=v7bnOxV4jAc','https://youtu.be/short','javascript:alert(1)']) assert.equal(S.videoId(s),'')
 assert.equal(S.tempo('A tempo of 120 beats per minute.'),120)
