@@ -88,7 +88,7 @@
             <button id="songsBtn" class="soft"><svg><use href="#list"/></svg>選歌</button>
           </div>
           <div id="media">
-            <button id="poster" aria-label="用 YouTube 播放 MV">
+            <button id="poster" aria-label="用 YouTube 播放">
               <span><svg><use href="#play"/></svg></span>
               <small>使用 YouTube 播放</small>
             </button>
@@ -96,8 +96,9 @@
           </div>
           <div class="row track">
             <div><h3 id="songName">LILAC</h3><span id="artist">IU</span></div>
-            <a id="external" aria-label="在 YouTube 開啟" title="在 YouTube 開啟" href="https://www.youtube.com/watch?v=v7bnOxV4jAc" target="_blank" rel="noopener"><svg><use href="#out"/></svg></a>
-            <button id="listen" class="soft"><svg><use href="#play"/></svg><span>播放 MV</span></button>
+            <a id="external" aria-label="在 YouTube 開啟" title="在 YouTube 開啟" href="https://www.youtube.com/watch?v=04tYkKUPPv4" target="_blank" rel="noopener"><svg><use href="#out"/></svg></a>
+            <button id="version" class="soft" hidden>切換 MV</button>
+            <button id="listen" class="soft"><svg><use href="#play"/></svg><span>播放官方音源</span></button>
           </div>
           <p id="playerMsg" role="status" hidden></p>
         </section>
@@ -116,7 +117,8 @@
             <button id="tap" class="soft">點拍測速 <kbd>A</kbd></button>
             <button id="align" class="soft">對齊第一拍 <kbd>B</kbd></button>
           </div>
-          <p id="bpmInfo">115 BPM 由玩家提供。跟著 MV 點拍至少四次，再按「對齊第一拍」。</p>
+          <button id="clearCalibration" class="soft calibration-reset">清除本曲校準，回到預設</button>
+          <p id="bpmInfo">官方音源從影片 0 秒起算，網格預設 0 offset。可用 A、B 微調並保存。</p>
         </section>
       </aside>
     </main>
@@ -129,7 +131,7 @@
     </div>
     <section id="library" hidden>
       <div id="sources"></div>
-      <p>選曲時會連網查找 MV，核對影片標題與頻道。YouTube 可能依地區限制播放。</p>
+      <p>歌單使用已查證的官方音源或 MV。YouTube 可能依地區限制播放，也可以貼上自選官方網址。</p>
       <div id="songs"></div>
       <form id="custom">
         <label for="link">加入其他官方 MV</label>
@@ -139,12 +141,12 @@
     </section>
     <section id="help" hidden>
       <h3>跟 MV 自由演奏</h3>
-      <p>按「播放 MV」後可直接敲鼓。手機若阻擋自動播放，請再點播放器。點鼓面或用鍵盤，空白鍵也能踩大鼓。敲鼓框、踩鈸邊緣和節奏鈸中心會換音色。</p>
+      <p>按「播放官方音源」或「播放 MV」後可直接敲鼓。手機若阻擋自動播放，請再點播放器。點鼓面或用鍵盤，空白鍵也能踩大鼓。敲鼓框、踩鈸邊緣和節奏鈸中心會換音色。</p>
       <div id="mapping"></div>
-      <p>按 S 敲開鈸，按 D 止音。按住 Shift 加重，Alt 輕敲。跟拍測速用 A，聽到小節第一拍時按 B 對齊。</p>
+      <p>按 S 敲開鈸，按 D 止音。按住 Shift 加重，Alt 輕敲。跟拍測速用 A，聽到小節第一拍時按 B 對齊。校準會依歌曲和影片版本保存，可在節拍器下方清除。</p>
       <h3>挑戰 16 小節</h3>
       <p>入門交替敲大鼓與小鼓，律動加入踩鈸與過門，進階有雙手同拍。等紅圈縮到白圈時敲擊。每次完美得 100 點，良好 65 點，多敲扣 25 點，總分換算為 100 萬。</p>
-      <p>譜面是獨立的四拍練習，沒有轉錄歌曲鼓譜。可先播放 MV 並對拍，再開始挑戰。單獨挑戰會有節拍器伴奏。按 Esc 或 P 暫停。</p>
+      <p>譜面是獨立的四拍練習，沒有轉錄歌曲鼓譜。官方音源預設以影片 0 秒和歌曲 BPM 對齊，MV 或自貼影片可先用 A、B 校準，再開始挑戰。單獨挑戰會有節拍器伴奏。按 Esc 或 P 暫停。</p>
       <h3>加入 iPhone 主畫面</h3>
       <p>用 Safari 開啟網站，選「分享」→「加入主畫面」，再從圖示啟動。若有「作為網頁 App 開啟」，請保留勾選。</p>
       <small>Fan-made 非官方作品。歌曲由 YouTube 播放。本站只合成鼓聲和節拍，不儲存歌曲、歌詞或專輯圖。</small>

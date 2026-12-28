@@ -1,15 +1,15 @@
 # Lilac Beats 爵士鼓工作室
 
-繁體中文、純靜態的九件式虛擬爵士鼓。首頁可直接自由演奏，也可以跟著 YouTube MV 打鼓，或玩 16 小節的練習挑戰。
+繁體中文、純靜態的九件式虛擬爵士鼓。首頁可直接自由演奏，也可以跟著 YouTube 官方音源或 MV 打鼓，或玩 16 小節的練習挑戰。
 
 Fan-made 非官方作品。歌曲由 YouTube 的可見播放器播放，本站不儲存或擷取音訊、歌詞、藝人照片或專輯圖。鼓組和播放器待機圖為本專案製作的渲染圖。合成鼓聲與節拍器都由本專案的程式生成，沒有使用第三方錄音或鼓聲取樣。
 
 ## 第一次演奏
 
 1. 點一下鼓面試音。用鍵盤演奏時，可以在右上角切換鍵位顯示。
-2. 點「播放 MV」。若瀏覽器不允許自動播放，再按一次 YouTube 播放器內的播放鍵。歌曲音量由播放器或裝置控制。「混音」可以調整鼓組音量、空間殘響和判定延遲。
-3. 聽到穩定鼓點後，在連續的四分拍上按 **A** 或「點拍測速」至少四次。第一次測速前，〈LILAC〉預設使用玩家提供的 115 BPM。
-4. 下個小節第一拍按 **B** 或「對齊第一拍」。遇到 MV 對白、速度變化或跳轉時可以重新對拍。指示燈會按設定速度移動，節拍器開關控制額外的提示音。
+2. 點「播放官方音源」或「播放 MV」。有官方音源的歌曲預設使用 Topic 音源，其他歌曲使用已選定的官方 MV。若瀏覽器不允許自動播放，再按一次 YouTube 播放器內的播放鍵。歌曲音量由播放器或裝置控制。「混音」可以調整鼓組音量、空間殘響和判定延遲。
+3. 官方音源以影片時間 0 秒和歌單 BPM 建立拍點網格。MV 或自貼網址可在連續的四分拍上按 **A** 或「點拍測速」至少四次。
+4. 下個小節第一拍按 **B** 或「對齊第一拍」。B 會保存目前 BPM 與第一拍 offset，範圍依歌曲和 YouTube 影片 ID 分開保存。切換版本時會套用該版本自己的校準，「清除本曲校準，回到預設」會刪除保存資料。遇到 MV 對白、速度變化或跳轉時可以重新對拍。指示燈會按設定速度移動，節拍器開關控制額外的提示音。
 5. 可以一路自由演奏，或在已經播放的 MV 上開始挑戰。想單純練鼓時關閉播放器，直接開始挑戰即可。若鍵盤焦點留在 YouTube 播放器，點一下鼓面回到演奏區。
 
 | 按鍵 | 樂器 |
@@ -40,28 +40,14 @@ Fan-made 非官方作品。歌曲由 YouTube 的可見播放器播放，本站�
 
 完美得 100 點，良好 65 點，漏接 0 點，多敲扣 25 點。總分換算成 0 到 100 萬。不同難度與速度的最高分存在本機瀏覽器。結算後可分享或複製成績。
 
-單獨挑戰以本機時鐘計時，會自動給四拍預備和節拍提示。跟 MV 挑戰使用 IFrame API 回報的播放時間。緩衝時停止推進判定，偵測到大幅跳轉時取消本輪，避免影響紀錄。MV 前奏長度、第一拍和速度變化沒有預先寫死。廣告、裝置延遲和播放器更新頻率仍可能影響同步。
+單獨挑戰以本機時鐘計時，會自動給四拍預備和節拍提示。跟影片挑戰使用 IFrame API 回報的播放時間，拍點以影片 0 秒或保存的 offset 計算。緩衝時停止推進判定，偵測到大幅跳轉時取消本輪，避免影響紀錄。廣告、裝置延遲和播放器更新頻率仍可能影響同步。
 
 ## 歌單與資料來源
 
-內建可直接要求播放的是 **IU〈LILAC〉**。其 [YouTube 網址](https://www.youtube.com/watch?v=v7bnOxV4jAc) 和 115 BPM 都由委託者提供。製作環境無法連上外網，這些資料及嵌入權限未在製作時獨立查證。頁面會在連網時嘗試比對資料。「選歌」頂部顯示目前影片的來源與核對狀態。
+歌單中的影片 ID 與 BPM 已固定為委託者查證的版本，不在啟動或選曲時搜尋替代影片。可在歌曲旁切換同一首歌的官方 MV，或貼入其他 YouTube 網址。自貼網址的校準同樣依歌曲名稱與影片 ID 保存。
 
-下列六個項目為即時查找入口。沒有預填猜測的影片 ID、BPM 或起拍秒數。連結是查找起點，未保證可用或可嵌入。
-
-| 歌手 | 查找曲名與參考頁 |
-| --- | --- |
-| IU | [Blueming](https://en.wikipedia.org/wiki/Blueming) |
-| IU | [Celebrity](https://en.wikipedia.org/wiki/Celebrity_(IU_song)) |
-| IU | [Love wins all](https://en.wikipedia.org/wiki/Love_Wins_All) |
-| IU | [Eight](https://en.wikipedia.org/wiki/Eight_(song)) |
-| BTS | [Dynamite](https://en.wikipedia.org/wiki/Dynamite_(BTS_song)) |
-| BLACKPINK | [How You Like That](https://en.wikipedia.org/wiki/How_You_Like_That) |
-
-網站使用以下公開資料服務。
-
-- [英文維基百科 API](https://en.wikipedia.org/w/api.php) 查詢歌曲條目的外部影片連結與明示的 BPM。若沒有影片連結，再依條目識別碼查 [Wikidata 的 YouTube video ID 欄位](https://www.wikidata.org/wiki/Property:P1651)。若沒有唯一可用的速度，保留練習速度並提示點拍。
-- [YouTube oEmbed](https://www.youtube.com/oembed?format=json&url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3Dv7bnOxV4jAc) 提供標題、發布者等中繼資料。若瀏覽器擋下請求，改向 [Noembed](https://noembed.com/) 查詢同一影片網址。不使用回傳的 HTML、縮圖或音軌。
-- 候選曲目須通過歌名、歌手、MV 標記及預期頻道顯示名稱篩選，排除預告與翻唱等。這只能過濾候選結果，無法保證頻道已認證或影片獲准在當地嵌入。若未通過，不切換歌曲。也可貼入其他官方 YouTube MV 網址，這類自選網址由玩家確認發布來源。
+- 有官方音源的預設版本是 IU〈LILAC〉04tYkKUPPv4（115 BPM）、IU〈Blueming〉I0_ZXHzKysc（106 BPM）、BTS〈Dynamite〉eOGHYnhEABA（114 BPM）、BLACKPINK〈How You Like That〉VFo2Y_DqGTk（130 BPM）。
+- 對應 MV 是 v7bnOxV4jAc、D1PvIWdJ8xo、gdZLi9oWNZg、ioNng23DkIM。IU〈Celebrity〉0-q1KafFCLU（100 BPM）、IU〈eight〉TgOu00Mf3kI（120 BPM）和 IU〈Love wins all〉JleoAppaxi0（101 BPM）只有 MV。
 - [YouTube IFrame Player API](https://developers.google.com/youtube/iframe_api_reference) 用於可見的播放畫面、播放狀態和時間。若發布者禁止嵌入，可點歌曲旁的外連鍵到 YouTube 觀看。
 
 ## GitHub Pages 和 iPhone
@@ -94,4 +80,4 @@ node tests/sanity.cjs
 node tests/gameplay.cjs
 ```
 
-第二個測試使用模擬 DOM、音訊時鐘、歌曲查詢回應和 YouTube 播放器。真實影片的可播性、瀏覽器畫面、實際鼓聲聽感和 iPhone 主畫面需要在支援這些功能的裝置確認。
+第二個測試使用模擬 DOM、音訊時鐘、校準存檔和 YouTube 播放器。真實影片的可播性、瀏覽器畫面、實際鼓聲聽感和 iPhone 主畫面需要在支援這些功能的裝置確認。

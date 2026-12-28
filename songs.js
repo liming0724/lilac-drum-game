@@ -1,14 +1,15 @@
-// The only video ID and tempo bundled with the site are user-supplied.
-// Other entries are search terms. Resolve links from citations at runtime.
+// These are the verified YouTube versions selected for the game. Audio uploads
+// are used by default where an official Topic upload is available. MV IDs stay
+// in the entry so the player can switch versions without a network lookup.
 const Songs = (() => {
   const list=[
-    {title:'LILAC',artist:'IU',page:'Lilac (IU song)',id:'v7bnOxV4jAc',bpm:115},
-    {title:'Blueming',artist:'IU',page:'Blueming'},
-    {title:'Celebrity',artist:'IU',page:'Celebrity (IU song)'},
-    {title:'Love wins all',artist:'IU',page:'Love Wins All'},
-    {title:'Eight',artist:'IU',page:'Eight (song)'},
-    {title:'Dynamite',artist:'BTS',page:'Dynamite (BTS song)'},
-    {title:'How You Like That',artist:'BLACKPINK',page:'How You Like That'}
+    {key:'iu-lilac',title:'LILAC',artist:'IU',page:'Lilac (IU song)',id:'04tYkKUPPv4',audioId:'04tYkKUPPv4',mvId:'v7bnOxV4jAc',channel:'IU - Topic',bpm:115},
+    {key:'iu-blueming',title:'Blueming',artist:'IU',page:'Blueming',id:'I0_ZXHzKysc',audioId:'I0_ZXHzKysc',mvId:'D1PvIWdJ8xo',channel:'IU - Topic',bpm:106},
+    {key:'iu-celebrity',title:'Celebrity',artist:'IU',page:'Celebrity (IU song)',id:'0-q1KafFCLU',mvId:'0-q1KafFCLU',channel:'1theK',bpm:100},
+    {key:'iu-love-wins-all',title:'Love wins all',artist:'IU',page:'Love Wins All',id:'JleoAppaxi0',mvId:'JleoAppaxi0',channel:'IU Official',bpm:101},
+    {key:'iu-eight',title:'Eight',artist:'IU',page:'Eight (song)',id:'TgOu00Mf3kI',mvId:'TgOu00Mf3kI',channel:'1theK',bpm:120},
+    {key:'bts-dynamite',title:'Dynamite',artist:'BTS',page:'Dynamite (BTS song)',id:'eOGHYnhEABA',audioId:'eOGHYnhEABA',mvId:'gdZLi9oWNZg',channel:'Bts - Topic',bpm:114},
+    {key:'blackpink-how-you-like-that',title:'How You Like That',artist:'BLACKPINK',page:'How You Like That',id:'VFo2Y_DqGTk',audioId:'VFo2Y_DqGTk',mvId:'ioNng23DkIM',channel:'BLACKPINK - Topic',bpm:130}
   ]
   const watch=id=>'https://www.youtube.com/watch?v='+id
   const article=title=>'https://en.wikipedia.org/wiki/'+encodeURIComponent(title.replaceAll(' ','_'))

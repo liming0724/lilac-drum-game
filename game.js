@@ -15,17 +15,19 @@
   const drums=new Drums.Kit()
   const storageKey='lilac-acoustic-v2'
   const defaults={volume:84,room:22,delay:0,motion:window.matchMedia('(prefers-reduced-motion:reduce)').matches,keys:true}
-  let prefs={...defaults},best={},level=0
+  let prefs={...defaults},best={},level=0,calibrations={}
   try {
-    const saved=JSON.parse(localStorage.getItem(storageKey))
+    const raw=localStorage.getItem(storageKey)
+    const saved=typeof raw==='string'?JSON.parse(raw):raw
     for (const key in defaults) {
       if (typeof saved?.prefs?.[key]===typeof defaults[key]) prefs[key]=saved.prefs[key]
     }
     if (saved?.best && typeof saved.best==='object') best=saved.best
     if ([0,1,2].includes(saved?.level)) level=saved.level
+    if (saved?.calibrations && typeof saved.calibrations==='object') calibrations=saved.calibrations
   } catch {}
   function save() {
-    try { localStorage.setItem(storageKey,JSON.stringify({prefs,best,level})) } catch {}
+    try { localStorage.setItem(storageKey,JSON.stringify({prefs,best,level,calibrations})) } catch {}
   }
   let page='', toastTimer,feedbackTimer
   const pages={library:'選擇歌曲',mix:'混音與校正',help:'玩法說明',break:'挑戰暫停',result:'挑戰成績'}
@@ -95,11 +97,75 @@
   for (let i=0;i<9;i++) $('meter').append(element('i'))
   const beats=all('.beats i')
   const levels=all('#levels button')
-  let song={...Songs.list[0]},tempo=115,click=false,anchor=stamp(),taps=[]
+  let song={...Songs.list[0]},tempo=115,calibration={bpm:115,offset:0},click=false,anchor=stamp(),taps=[]
   let round=null,history=null,paused=false,holding=false,videoRound=false,freeze=0
   let previousTime=0,previousStamp=0,lastTick=-1,lastBeat=-1,lastName='',tapTime=0
   let selecting=0,loading=false,mounted=false,prevScore=-1
-  const lookupCache=new Map()
+  const songIdentity=entry=>entry.key || [entry.artist,entry.title].join('|')
+  const calibrationKey=(entry,id)=>songIdentity(entry)+'|'+id
+  const validTempo=value=>{
+    const n=Number(value)
+    return Number.isFinite(n) && n>=40 && n<=240 ? Math.round(n):0
+  }
+  function normalOffset(value,bpm) {
+    const interval=60/bpm
+    const n=Number(value)
+    if (!Number.isFinite(n)) return 0
+    return ((n%interval)+interval)%interval
+  }
+  function readCalibration(entry,id,fallback) {
+    const saved=calibrations[calibrationKey(entry,id)]
+    if (!saved || typeof saved!=='object') return {bpm:fallback,offset:0,saved:false}
+    const bpm=validTempo(saved.bpm)
+    if (!bpm) return {bpm:fallback,offset:0,saved:false}
+    return {bpm,offset:normalOffset(saved.offset,bpm),saved:true}
+  }
+  function storeCalibration() {
+    calibration={bpm:validTempo(tempo),offset:normalOffset(calibration.offset,tempo)}
+    calibrations[calibrationKey(song,song.id)]={bpm:calibration.bpm,offset:calibration.offset}
+    save()
+  }
+  function defaultTempo(entry) {
+    return validTempo(entry.bpm || entry.defaultBpm || tempo) || 115
+  }
+  function sourceLabel(entry) {
+    return entry.version==='audio'?'官方音源':'MV'
+  }
+  const idleListenLabel=()=> '播放 '+sourceLabel(song)
+  function updateVersionControl() {
+    const button=$('version')
+    const canSwitch=Boolean(song.audioId && song.mvId && song.audioId!==song.mvId)
+    button.hidden=!canSwitch
+    if (canSwitch) button.textContent=song.version==='audio'?'切換 MV':'回到官方音源'
+    button.title=canSwitch?button.textContent:''
+  }
+  function applySongCalibration(entry,info='') {
+    const fallback=defaultTempo(entry)
+    calibration=readCalibration(entry,entry.id,fallback)
+    tempo=calibration.bpm
+    $('bpm').value=tempo
+    const detail=calibration.saved
+      ? '已套用這首歌此影片的校準 · '+tempo+' BPM'
+      : info || (entry.audioId && entry.id===entry.audioId
+        ? '官方音源從影片 0 秒起算，網格預設 0 offset。'
+        : 'MV 預設從影片 0 秒起算，播放後可用 A、B 校準。')
+    $('bpmInfo').textContent=detail
+    anchor=mounted ? calibration.offset : stamp()
+    listenButton(idleListenLabel())
+    taps=[]
+    lastTick=-1
+    lastBeat=-1
+    updateVersionControl()
+  }
+  function clearCalibration() {
+    if (round) return
+    delete calibrations[calibrationKey(song,song.id)]
+    calibration={bpm:defaultTempo(song),offset:0}
+    setTempo(calibration.bpm,sourceLabel(song)+'已回到預設 · 0 offset')
+    anchor=mounted ? calibration.offset : stamp()
+    save()
+    notice('已清除 '+song.title+' 的 '+sourceLabel(song)+' 校準')
+  }
   const account=()=>String(level)+'-'+tempo
   function bestLabel() {
     const high=best[account()]
@@ -125,6 +191,7 @@
   }
   function setMount(v) {
     mounted=v
+    if (v) anchor=calibration.offset
     $('eject').hidden=!v
     document.body.classList.toggle('with-video',v)
     $('player').hidden=!v
@@ -132,7 +199,7 @@
     $('media').classList.toggle('mounted',v)
   }
   const player=new Songs.Player($('player'),{
-    ready() { loading=false; listenButton('播放 MV'); status() },
+    ready() { loading=false; listenButton(idleListenLabel()); status() },
     fail(reason) {
       if (videoRound) cancel('影片無法播放，已結束同步挑戰。')
       player.clear()
@@ -144,7 +211,7 @@
     },
     blocked() {
       loading=false
-      listenButton('播放 MV')
+      listenButton(idleListenLabel())
       status('請點 YouTube 播放器內的播放鍵。')
     },
     rate() {
@@ -159,7 +226,7 @@
         if (round&&!videoRound) cancel('已開始 MV，請對拍後重新挑戰。')
         if (videoRound) {
           if (paused) { player.pause(); return }
-          if (Math.abs(previousTime-player.time)>.65) {
+          if (!holding && Math.abs(previousTime-player.time)>.65) {
             cancel('已偵測到影片跳轉，請重新對拍。')
             return
           }
@@ -172,7 +239,7 @@
         status('影片緩衝中…')
         if (videoRound) { holding=true; $('mode').textContent='等待影片' }
       } else if (n===2 || n===0 || n===5 || n===-1) {
-        listenButton(n===0?'重播':'播放 MV')
+        listenButton(n===0?'重播 '+sourceLabel(song):idleListenLabel())
         if (n===0 && videoRound) cancel('影片已播完，這輪未計分。')
         if (n===2 && videoRound && !paused) pauseRound()
         if (!round) resetClock()
@@ -198,16 +265,16 @@
     player.clear()
     loading=false
     setMount(false)
-    listenButton('播放 MV')
+    listenButton(idleListenLabel())
     status()
     resetClock()
   })
   function clock() {
     if (paused) return freeze
-    return (videoRound || (!round && player.state===1)) ? player.time : stamp()
+    return (videoRound || (!round && mounted && player.state!==-1)) ? player.time : stamp()
   }
   function resetClock(clearTaps=true) {
-    anchor=clock()
+    anchor=mounted ? calibration.offset : clock()
     if (clearTaps) taps=[]
     lastTick=-1
     lastBeat=-1
@@ -215,7 +282,7 @@
   function setTempo(value,info='',clearTaps=true) {
     tempo=clamp(Math.round(Number(value)||tempo),40,240)
     $('bpm').value=tempo
-    $('bpmInfo').textContent=info || '這是練習速度。播放 MV 後，在小節第一拍按「對齊第一拍」。'
+    $('bpmInfo').textContent=info || '這是練習速度。播放影片後，在小節第一拍按「對齊第一拍」。'
     resetClock(clearTaps)
     bestLabel()
   }
@@ -242,8 +309,15 @@
   }
   function align() {
     if (round) return
-    resetClock()
-    $('bpmInfo').textContent='已對齊第一拍。遇到 MV 對白、變速或跳轉，可在音樂恢復後再對一次。'
+    if (mounted && song.id) {
+      calibration={bpm:tempo,offset:normalOffset(clock(),tempo)}
+      storeCalibration()
+      anchor=calibration.offset
+      taps=[]
+      lastTick=-1
+      lastBeat=-1
+    } else resetClock()
+    $('bpmInfo').textContent='已對齊第一拍，並保存這首歌此影片的校準。需要時可清除校準回到預設。'
     notice('已設為第一拍')
   }
   bind('tap',tap)
@@ -254,72 +328,28 @@
     status()
     setMount(false)
     loading=false
-    listenButton('播放 MV')
-    song=next
+    listenButton('播放影片')
+    song={...next,version:next.version || (next.audioId && next.id===next.audioId?'audio':'mv')}
+    if (!song.defaultBpm) song.defaultBpm=defaultTempo(song)
     $('songName').textContent=song.title
     $('artist').textContent=song.artist
     $('external').href=Songs.watch(song.id)
     $('external').title='在 YouTube 開啟'+(song.channel?' · '+song.channel:'')
-    setTempo(song.bpm||tempo,text)
+    applySongCalibration(song,text)
     hide()
   }
   function lookup(row) {
-    if (row.id && row.id===Songs.list[0].id) {
-      pick({...row},'115 BPM 與 MV 連結由玩家提供，請聽音樂對齊第一拍。')
-      checkSeed()
-      return
-    }
-    const job=++selecting
-    $('searchMsg').textContent='正在查找影片、核對標題與頻道…'
-    const task=lookupCache.get(row.title)||Songs.lookup(row)
-    task.then(({video,bpm,article})=>{
-      if (job!==selecting || page!=='library') return
-      if (!video) throw Error('找不到相符的公開 MV。')
-      lookupCache.set(row.title,task)
-      const text=bpm?'條目標示 '+bpm+' BPM，請聽音樂對拍。':'未查到可靠速度，暫留目前 BPM。請播放後跟著音樂點拍。'
-      pick({...row,id:video.id,channel:video.channel,bpm,article,source:video.source},text)
-      status('標題與頻道符合 · '+video.channel)
-    }).catch(()=>{
-      if (job!==selecting || page!=='library') return
-      const a=element('a','查看歌曲條目')
-      a.href=Songs.article(row.page)
-      a.target='_blank'
-      a.rel='noopener'
-      $('searchMsg').replaceChildren('無法核對這首歌的 MV，已保留目前選曲。可貼上官方連結，或',a,'。')
-    })
-  }
-  async function checkSeed() {
-    const current=song
-    const id=current.id
-    try {
-      const {video,bpm,article}=await Songs.lookup(current)
-      if (song!==current) return
-      if (bpm) {
-        current.article=article
-        current.referenceTempo=bpm
-        if (!round && tempo===115 && !taps.length && !mounted) {
-          $('bpmInfo').textContent=bpm===115 ? '歌曲條目也標示 115 BPM。播放後請按 B 對齊第一拍。'
-            :'條目標示 '+bpm+' BPM，與玩家提供的 115 不同。請點拍確認。'
-        }
-      }
-      if (!video || video.id!==id) throw Error('Unconfirmed video')
-      current.channel=video.channel
-      current.source=video.source
-      $('external').title=video.channel+' · '+video.title
-    } catch {
-      if (song!==current) return
-      current.unconfirmed=true
-    }
-    if (page==='library') sources()
+    const next={...row,version:row.audioId && row.id===row.audioId?'audio':'mv'}
+    pick(next,next.audioId
+      ? (next.version==='audio'?'預設使用官方音源。需要畫面時可切換到 MV。':'目前使用 MV，可切回官方音源。')
+      : '這首歌只有 MV，預設從影片 0 秒起算。')
   }
   function sources() {
     const root=$('sources')
-    const caption=song.source?'影片標題及頻道符合篩選 · '+song.channel
-      :song.unconfirmed?'影片未能核對，使用玩家連結':'玩家提供的影片連結'
-    const bpm=song.referenceTempo || (song.article && song.bpm)
+    const caption=song.channel?sourceLabel(song)+' · '+song.channel:'玩家提供的 YouTube 連結'
     root.replaceChildren(element('strong',song.title),element('small',caption),
-      element('small',bpm?'歌曲條目 · '+bpm+' BPM':song.id===Songs.list[0].id?'玩家提供 · 115 BPM':'未確認歌曲速度'))
-    for (const [label,url] of [['YouTube',Songs.watch(song.id)],['影片資料',song.source],['歌曲條目',song.article]]) {
+      element('small',(song.bpm || song.defaultBpm)+' BPM · offset '+calibration.offset.toFixed(3)+' 秒'))
+    for (const [label,url] of [['YouTube',Songs.watch(song.id)],['歌曲條目',song.article]]) {
       if (!url) continue
       const link=element('a',label+' ↗')
       link.href=url
@@ -336,7 +366,8 @@
     $('link').value=''
     for (const item of Songs.list) {
       const btn=element('button')
-      btn.append(element('span',item.title),element('small',item.artist+' · '+(item.id?'提供連結':lookupCache.has(item.title)?'已核對':'連網查找')))
+      const version=item.audioId?'官方音源 · 可切換 MV':'MV'
+      btn.append(element('span',item.title),element('small',item.artist+' · '+version))
       btn.setAttribute('aria-pressed',String(song.title===item.title))
       btn.addEventListener('click',()=>lookup(item))
       $('songs').append(btn)
@@ -344,22 +375,31 @@
     show('library')
   }
   bind('songsBtn',library)
+  bind('version',()=>{
+    if (round || !song.audioId || !song.mvId) return
+    const toAudio=song.id===song.mvId
+    const id=toAudio?song.audioId:song.mvId
+    pick({...song,id,version:toAudio?'audio':'mv'},toAudio
+      ? '已切回官方音源，套用它自己的校準。'
+      : '已切換到 MV，套用它自己的校準。')
+  })
   $('custom').addEventListener('submit',async e=>{
     e.preventDefault()
     const id=Songs.videoId($('link').value.trim())
     if (!id) { $('searchMsg').textContent='請貼上完整的 YouTube 影片網址。'; return }
     const job=++selecting
     $('searchMsg').textContent='查詢 YouTube 顯示名稱…'
-    let next={title:'自選 MV',artist:'玩家提供連結',id}
+    let next={key:'custom',title:'自選 MV',artist:'玩家提供連結',id,version:'mv',defaultBpm:tempo}
     try {
       const info=await Songs.metadata(id)
-      next={id,title:info.title,artist:info.channel,channel:info.channel}
+      next={key:'custom',id,title:info.title,artist:info.channel,channel:info.channel,version:'mv',defaultBpm:tempo}
     } catch { /* A user-provided URL can be opened directly without oEmbed. */ }
+    if (!next.defaultBpm) next.defaultBpm=tempo
     if (job===selecting && page==='library') pick(next,'自選網址的官方身分與速度未驗證。暫留目前 BPM，請跟著音樂點拍。')
   })
 
   function lock(active) {
-    for (const key of ['bpm','slower','faster','tap','align','songsBtn','settingsBtn','helpBtn']) $(key).disabled=active
+    for (const key of ['bpm','slower','faster','tap','align','clearCalibration','version','songsBtn','settingsBtn','helpBtn']) $(key).disabled=active
     $('setup').hidden=active
     $('progress').hidden=!active
     $('mode').textContent=active?'跟拍挑戰':'自由演奏'
@@ -372,9 +412,19 @@
     paused=holding=false
     const now=clock()
     const interval=60/tempo
-    if (!videoRound) anchor=now+.09
-    const index=Math.ceil(((now-anchor)/interval+3.8)/4)*4
-    round=new R.Challenge(level,tempo,anchor+index*interval)
+    let startTime
+    if (videoRound) {
+      // A video challenge is tied to the saved phase of the current video.
+      // Choose the next absolute bar so pausing or buffering never moves it.
+      const origin=calibration.offset
+      const bar=interval*4
+      startTime=origin+(Math.floor((now-origin)/bar)+1)*bar
+    } else {
+      anchor=now+.09
+      const index=Math.ceil(((now-anchor)/interval+3.8)/4)*4
+      startTime=anchor+index*interval
+    }
+    round=new R.Challenge(level,tempo,startTime)
     lastTick=-1
     prevScore=-1
     previousTime=now
@@ -407,6 +457,10 @@
   }
   function resume() {
     if (!round || !paused || !activate()) return
+    if (videoRound && Math.abs(player.time-freeze)>.65) {
+      cancel('影片已跳轉，請重新開始同步挑戰。')
+      return
+    }
     hide()
     paused=false
     if (videoRound) {
@@ -447,10 +501,11 @@
   bind('pauseBtn',pauseRound)
   bind('quit',()=>cancel())
   bind('resume',resume)
+  bind('clearCalibration',clearCalibration)
   bind('again',()=>{
     hide()
     if (mounted && player.state!==1) {
-      notice('請播放 MV 後再按「開始挑戰」。')
+      notice('請播放影片後再按「開始挑戰」。')
       return
     }
     start()
@@ -533,7 +588,8 @@
   })
 
   function light(now) {
-    const beat=Math.floor((now-anchor)*tempo/60)
+    const origin=mounted ? calibration.offset : anchor
+    const beat=Math.floor((now-origin)*tempo/60)
     if (beat!==lastBeat) {
       beats.forEach((el,i)=>el.classList.toggle('on',i===((beat%4)+4)%4))
       lastBeat=beat
@@ -625,6 +681,9 @@
   apply()
   changeLevel(level)
   drums.prepare()
-  checkSeed()
+  song={...song,version:song.audioId && song.id===song.audioId?'audio':'mv',defaultBpm:defaultTempo(song)}
+  $('external').href=Songs.watch(song.id)
+  $('external').title='在 YouTube 開啟'+(song.channel?' · '+song.channel:'')
+  applySongCalibration(song)
   frame()
 })()
