@@ -267,6 +267,10 @@ main {
   color:#0a1019;
   font:850 clamp(10px,2.6cqh,15px)/1 system-ui,sans-serif;
 }
+/* The three-beat preview can hold twelve consecutive sixteenth notes. */
+.sixteenths .fall { container-type:size }
+.sixteenths .note { height:min(7%,25px); font-size:clamp(8px,7cqh,15px); border-radius:3px }
+.sixteenths .open-hat { background:#191810; color:var(--tone); box-shadow:inset 0 0 0 1px var(--tone) }
 .playing .pad.in-chart button {
   /* Keep the entire marker within the original strike area, including Splash. */
   --size:min(8cqw,48px);

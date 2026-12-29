@@ -67,7 +67,7 @@
     $('kit').classList.toggle('hide-keys',!prefs.keys)
     if (round) {
       for (const drum of round.lanes) pads[drum.id].badge.textContent=cueText(drum)
-      for (const [note,{block}] of blocks) block.textContent=cueText(R.byId[note.id])
+      for (const [note,{block}] of blocks) block.textContent=cueText(R.byId[note.id],note)
     }
     document.body.classList.toggle('reduce',prefs.motion)
   }
@@ -82,7 +82,10 @@
     splash:['效果','#b7ec59'],
     ride:  ['節奏','#ff92ed']
   }
-  const cueText=drum=>prefs.keys ? drum.key : cues[drum.id][0]
+  function cueText(drum,note) {
+    if (note?.voice==='open') return prefs.keys?'S':'開鈸'
+    return prefs.keys ? drum.key : cues[drum.id][0]
+  }
   const kit=$('kit')
   kit.tabIndex=-1
   const pads={}
@@ -478,6 +481,7 @@
       caption.setAttribute('data-short',short)
       target.lane=lane
       target.rail=element('div',undefined,'rail')
+      if (id==='hat' && round.level===2) target.rail.classList.add('sixteenths')
       lane.append(target.rail,caption)
       highway.append(lane)
     }
@@ -493,7 +497,8 @@
     for (const n of visible) {
       if (!blocks.has(n)) {
         const carrier=element('div',undefined,'fall')
-        const block=element('span',cueText(R.byId[n.id]),'note')
+        const block=element('span',cueText(R.byId[n.id],n),'note')
+        if (n.voice==='open') block.classList.add('open-hat')
         carrier.append(block)
         pads[n.id].rail.append(carrier)
         blocks.set(n,{carrier,block})
@@ -505,14 +510,19 @@
     const beat=visible[0]?.beat
     const next=visible.filter(n=>n.beat===beat)
     for (const {id} of round.lanes) {
-      const {pad,lane}=pads[id]
-      const imminent=next.some(n=>n.id===id) && beat-pos<=.75
+      const {pad,lane,badge}=pads[id]
+      const upcoming=next.find(n=>n.id===id)
+      const imminent=!!upcoming && beat-pos<=.75
+      if (id==='hat') {
+        const label=cueText(R.byId.hat,upcoming)
+        if (badge.textContent!==label) badge.textContent=label
+      }
       const onBeat=imminent && pos>=beat
       pad.classList.toggle('next',imminent)
       pad.classList.toggle('on-beat',onBeat)
       lane.classList.toggle('on-beat',onBeat)
     }
-    return next.map(n=>R.byId[n.id].name).join('＋')
+    return next.map(n=>n.voice==='open'?'開踩鈸':R.byId[n.id].name).join('＋')
   }
   function lock(active) {
     for (const key of ['bpm','slower','faster','tap','align','clearCalibration','version','songsBtn','settingsBtn','helpBtn','section']) $(key).disabled=active

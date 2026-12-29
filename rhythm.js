@@ -83,75 +83,53 @@ const Rhythm = (() => {
     return {sections,duration,interval,offset,beats}
   }
 
-  // Eighth-note slots for the kick/snare part. The two higher levels layer
-  // cymbals and pickups on these phrases, with at most two hits per slot.
+  // One repeating 4/4 bar per section. Kicks use musical beat numbers.
+  // Each group of four cymbal slots reads "1 e & a" (D closed, S open, T ride).
   const grooves={
-    intro: ['J---F---','J---F-J-','J-F---F-'],
-    verse: ['J-F-J-F-','J-F--JF-','J-F-J-FJ','J-F---F-'],
-    pre:   ['J-F-J-F-','J-FJ--F-','J-F-JJF-','J-F-J-FF'],
-    chorus:['J-F-JJF-','J-FJJ-FJ','JJF-J-F-','J-F-JJFJ'],
-    post:  ['J-F--JF-','J-F-J-FJ','J---J-F-','J-FJ--F-'],
-    bridge:['J---F---','J---F--J','J---F---','J---F-J-'],
-    final: ['JJF-JJFJ','J-FJJJFJ','JJFJJ-FJ','J-FJJJFF'],
-    outro: ['J-F-J-F-','J-F---F-','J---F---']
+    intro:  {kick:[1],             cymbals:'D---'.repeat(4)},
+    verse:  {kick:[1,3],           cymbals:'D-D-'.repeat(4)},
+    pre:    {kick:[1,2.5,3],       cymbals:'D-D-DDDD'.repeat(2)},
+    chorus: {kick:[1,2,3,4],       cymbals:'DDS-'.repeat(4)},
+    post:   {kick:[1,3,3.5],       cymbals:'T-T-'.repeat(4)},
+    bridge: {kick:[1],             cymbals:'----'.repeat(4)},
+    final:  {kick:[1,2,3,4,4.5],   cymbals:'DDSD'.repeat(4)},
+    outro:  {kick:[1,3],           cymbals:'D---'.repeat(4)}
   }
-  const fills=[
-    ['J-FF','F-JF','F-F-'],
-    ['FWRK','F-WK','W-RK'],
-    ['FWRK','WFRK','FRWK']
-  ]
+  // Beat 3 leaves space for the pickup. Beat 4 starts the descending fill.
+  const endings=['J---F---','J---F-K-','J---FWRK']
   function exercise(level,sections,interval) {
     const notes=[]
-    const add=(beat,key)=>{ if (key!=='-') notes.push({beat,id:byKey[key].id}) }
-    for (const {kind,id,from,to} of sections) {
+    function add(beat,key) {
+      if (key==='-') return
+      // Both articulations use the existing hat lane and hit region.
+      if (key==='S') notes.push({beat,id:'hat',voice:'open'})
+      else notes.push({beat,id:byKey[key].id})
+    }
+    for (const {id,kind,from,to} of sections) {
+      const {kick,cymbals}=grooves[kind]
       const length=to-from,base=from-sections[0].from
-      const phrases=grooves[kind]
-      const quiet=kind==='bridge'||kind==='intro'
-      const loud=kind==='chorus'||kind==='final'
-      const last=kind==='final'
-      const ending=kind==='outro'
-      const second=id.endsWith('2')
-      const stop=Math.max(0,Math.floor(length-Math.max(.5,.4/interval)))
-      for (let m=0;m*4<length;m++) {
-        const part=m*4/length
-        const variant=kind==='pre'||ending ? Math.floor(part*phrases.length)
-          : (m+(second?2:0)+Math.floor(m/4))%phrases.length
-        const line=phrases[variant]
-        const accent=loud && m%(last?2:4)===0
-        const build=kind==='pre' && part>=.5
-        const fill=level>0 && kind==='intro' ? 'F--K'
-          : fills[level][kind==='pre'||kind==='bridge'?0:second?2:1]
-        for (let i=0;i<8;i++) {
-          const t=m*4+i/2,beat=base+t
-          if (t>=length) break
-          if (ending && t>=stop) {
-            if (t===stop) {
-              add(beat,'J')
-              if (level>0) add(beat,'Q')
-            }
-            break
-          }
-          // Only replace the last two beats of a section, never a mid-phrase bar.
-          if (!ending && Number.isInteger(length) && length>=4 && t>=length-2) {
-            add(beat,fill[Math.round((t-length+2)*2)])
-            continue
-          }
-          const crash=accent && i===0
-          let drum=line[i]
-          if (level===0) {
-            add(beat,crash?'Q':drum)
-            continue
-          }
-          const ride=level===2 && (last||kind==='post'||(loud && second))
-          const splash=level===2 && kind==='post' && i===0 && m%4===0
-          const cymbal=crash?'Q':splash?'E':ride?'T':'D'
-          const sparse=quiet || (ending && part>=.5)
-          const pulse=sparse ? i%2===0 : loud || build || i%2===0 || (second && i===7)
-          if (level===2 && !sparse && i===3 && m%2 && drum==='-') drum='J'
-          if ((level===2 && pulse) || crash || (last && i===4)) add(beat,cymbal)
-          else if (level===1 && drum==='-' && (pulse || (!sparse && i%4===1))) add(beat,'D')
-          add(beat,drum)
+      const crash=kind==='chorus'||kind==='final'
+      const fill=kind!=='outro' && length%4===0
+      // Release the last downbeat on 1 or 3 and let it ring to the media end.
+      const stop=kind==='outro'?Math.max(0,2*Math.floor((length-.4/interval)/2)):Infinity
+      for (let step=0;step/4<length;step++) {
+        const t=step/4,beat=base+t,slot=step%16
+        if (t===stop) {
+          add(beat,'J')
+          break
         }
+        if (fill && t>=length-2) {
+          add(beat,endings[level][slot-8])
+          continue
+        }
+        // Sample the same cymbal line at eighths for the middle difficulty.
+        // A section accent takes the cymbal hand, never the bass drum.
+        if (t===0 && crash) add(beat,'Q')
+        else if (t===0 && level===2 && id==='post1') add(beat,'E')
+        else if (level===2) add(beat,cymbals[slot])
+        else if (level===1 && slot%2===0 && cymbals[slot]!=='-') add(beat,'D')
+        if (kick.includes(1+slot/4)) add(beat,'J')
+        if (slot===4 || slot===12) add(beat,'F')
       }
     }
     return notes
