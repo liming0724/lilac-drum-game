@@ -53,7 +53,7 @@ assert.equal(R.bpm([0,.5,1,2,2.5,3]),120)
 assert.equal(R.bpm([0,1,2,3,4].map(n=>n*60/115)),115)
 const laneOrder=[
   ['crash','snare','kick'],
-  ['hat','crash','snare','tom1','kick','tom2','floor'],
+  ['hat','crash','snare','kick','floor'],
   ['hat','crash','snare','tom1','splash','kick','tom2','floor','ride']
 ]
 const lilac=['intro','verse1','pre1','chorus1','post1','verse2','pre2','chorus2','post2','bridge','final','post3','outro']
@@ -72,7 +72,10 @@ for (const {key,bpm} of [...S.list,{key:'custom',bpm:162}]) {
     assert.equal(full.start,.23)
     assert.equal(full.end,duration)
     assert(Math.abs(full.position(duration)-full.beats)<1e-8)
-    assert(full.beats>64 && full.beats-full.notes.at(-1).beat<2)
+    const release=(full.beats-full.notes.at(-1).beat)*plan.interval
+    assert(full.beats>64 && release>=.4-1e-9 && release<.4+2*plan.interval)
+    assert.equal(full.notes.at(-1).id,'kick')
+    assert.equal(full.notes.at(-1).beat%2,0)
     let end=0
     const joined=[]
     for (const s of plan.sections) {
@@ -88,7 +91,7 @@ for (const {key,bpm} of [...S.list,{key:'custom',bpm:162}]) {
       assert.equal(single.notes[0].beat,0)
       for (const n of single.notes) {
         assert(n.beat<single.beats)
-        joined.push({beat:n.beat+s.from,id:n.id})
+        joined.push({...n,beat:n.beat+s.from})
       }
       end=s.end
     }
@@ -106,6 +109,69 @@ for (const duration of [.1,3.1,7,12.225,24,50]) {
   }
 }
 console.log('Exact media end, gapless section selection, calibrated chart slices and short clips OK')
+
+const backbone=n=>['kick','snare','crash'].includes(n.id)
+const toms=['tom1','tom2','floor']
+const kicks={
+  intro:[1],verse:[1,3],pre:[1,2.5,3],chorus:[1,2,3,4],
+  post:[1,3,3.5],bridge:[1],final:[1,2,3,4,4.5],outro:[1,3]
+}
+function checkGrooves(plan) {
+  for (const {id,kind} of plan.sections) {
+    const parts=[0,1,2].map(level=>new R.Challenge(level,plan,id))
+    assert(parts[0].notes.every(backbone))
+    for (const c of parts) {
+      const {level,notes,beats}=c
+      assert.deepEqual(notes.filter(backbone),parts[0].notes)
+      const accent=kind==='chorus'||kind==='final'
+      assert.deepEqual(notes.filter(n=>n.id==='crash').map(n=>n.beat),accent?[0]:[])
+      assert.deepEqual(notes.filter(n=>n.id==='splash').map(n=>n.beat),level===2 && id==='post1'?[0]:[])
+      const fillStart=kind==='outro'?Infinity:beats-2
+      for (const n of notes) {
+        if (n.id==='snare') assert([1,3].includes(n.beat%4))
+        if (toms.includes(n.id)) assert(n.beat>=fillStart)
+        if (n.id==='ride') assert(level===2 && kind==='post')
+        if (n.voice==='open') {
+          assert(level===2 && accent && n.id==='hat')
+          assert.equal(n.beat%1,.5)
+        }
+      }
+      if (kind!=='outro') {
+        const end=notes.filter(n=>n.beat>=fillStart).map(n=>[n.beat-fillStart,n.id])
+        const expected=[[0,'kick'],[1,'snare']]
+        if (level===1) expected.push([1.5,'floor'])
+        if (level===2) expected.push([1.25,'tom1'],[1.5,'tom2'],[1.75,'floor'])
+        assert.deepEqual(end,expected)
+      }
+      // Compare every straight bar to the second bar, including articulations.
+      // Only the opening accent, transition and final release may differ.
+      const bar=start=>notes.filter(n=>n.beat>=start && n.beat<start+4)
+        .map(n=>[1+n.beat-start,n.voice||n.id])
+      const reference=bar(4)
+      const beatsOf=voice=>reference.filter(x=>x[1]===voice).map(x=>x[0])
+      assert.deepEqual(beatsOf('kick'),kicks[kind])
+      assert.deepEqual(beatsOf('snare'),[2,4])
+      if (level===1 && !['intro','bridge','outro'].includes(kind)) {
+        assert.deepEqual(beatsOf('hat'),[1,1.5,2,2.5,3,3.5,4,4.5])
+      }
+      if (level===2 && accent) assert.deepEqual(beatsOf('open'),[1.5,2.5,3.5,4.5])
+      if (level===2 && kind==='final') assert.equal(beatsOf('hat').length,12)
+      if (level===2 && kind==='pre') assert.equal(beatsOf('hat').length,12)
+      if (level===2 && kind==='post') assert.equal(beatsOf('ride').length,8)
+      if (kind==='bridge') assert.equal(reference.length,3)
+      const until=kind==='outro'?notes.at(-1).beat:fillStart
+      for (let start=0;start<until;start+=4) {
+        const regular=([beat,drum])=>start+beat-1<until &&
+          !(start===0 && beat===1 && (accent || (level===2 && id==='post1')) && drum!=='kick')
+        assert.deepEqual(bar(start).filter(regular),reference.filter(regular),id+' bar '+(1+start/4))
+      }
+    }
+  }
+}
+for (const {key,bpm} of [...S.list,{key:'custom',bpm:168}]) {
+  checkGrooves(R.arrangement(key,bpm,214,.09))
+}
+console.log('Stable grooves, shared kicks, backbeats on 2 and 4, hat subdivisions, accents and descending fills OK')
 for (const level of [0,1,2]) {
   const density=id=>{
     const c=new R.Challenge(level,album,id)
@@ -118,13 +184,6 @@ for (const level of [0,1,2]) {
     assert(new R.Challenge(level,album,id).notes.some(n=>n.id==='crash'))
   }
   for (const id of lilac.filter(id=>id!=='final')) assert(density('final')>density(id))
-  if (level>0) {
-    for (const s of album.sections.slice(0,-1)) {
-      const part=new R.Challenge(level,album,s.id)
-      const fill=part.notes.filter(n=>['tom1','tom2','floor'].includes(n.id))
-      assert(fill.length>0 && fill.every(n=>n.beat>=part.beats-2))
-    }
-  }
   for (const tempo of [40,115,173,240]) {
     const plan=R.arrangement('iu-lilac',tempo,214,.14)
     const c=new R.Challenge(level,plan)
@@ -137,7 +196,10 @@ for (const level of [0,1,2]) {
       assert(n.beat>=0 && n.beat<c.beats && R.byId[n.id] && !keys.has(key))
       keys.add(key)
       simultaneous.set(n.beat,(simultaneous.get(n.beat)||0)+1)
-      assert(simultaneous.get(n.beat)<=(level===0?1:2))
+      assert(simultaneous.get(n.beat)<=(level===0?2:3))
+      if (simultaneous.get(n.beat)===3) {
+        assert.deepEqual(c.notes.filter(x=>x.beat===n.beat).map(x=>x.id),['hat','kick','snare'])
+      }
       const t=c.start+n.beat*c.interval
       c.advance(t)
       const visible=c.preview(c.position(t))
@@ -157,7 +219,7 @@ for (const level of [0,1,2]) {
   console.log(R.levels[level],new R.Challenge(level,album).notes.length,'hits, perfect and idle OK')
 }
 const chord=new R.Challenge(2,album,'chorus1')
-assert.deepEqual(chord.preview(0).filter(n=>n.id==='hat').map(n=>n.beat),[.5,1,1.5,2,2.5,3])
+assert.deepEqual(chord.preview(0).filter(n=>n.id==='hat').map(n=>n.beat),[.25,.5,1,1.25,1.5,2,2.25,2.5,3])
 assert.equal(chord.hit('kick',chord.start).grade,0)
 assert.equal(chord.preview(0)[0].id,'crash')
 assert.deepEqual(chord.advance(chord.start+chord.window+.001).map(n=>n.id),['crash'])

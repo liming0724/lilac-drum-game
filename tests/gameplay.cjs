@@ -204,9 +204,9 @@ async function exercise() {
   ids.delay.send('input')
   levels[1].send()
   ids.practice.send()
-  assert.equal(lanes().length,7)
+  assert.deepEqual(lanes().map(l=>l['data-drum']),['hat','crash','snare','kick','floor'])
   runTo(now+2.25)
-  assert.equal(notes('hat').length,2)
+  assert.equal(notes('hat').length,4)
   assert(!lane('ride'))
   ids.pauseBtn.send()
   ids.quit.send()
@@ -237,17 +237,33 @@ async function exercise() {
   assert.equal(pad('kick').children[0].textContent,'大鼓')
   ids.toggleKeys.send()
   assert.equal(pad('kick').children[0].textContent,'J')
-  let i=0
+  let i=0,openHits=0
   for (const n of new R.Challenge(2,album).notes) {
     runTo(zero+n.beat*60/115)
     const drum=R.byId[n.id]
     const block=notes(n.id)[0]
     assert(Math.abs(offset(block))<1e-6)
+    if (n.voice==='open') {
+      assert.equal(block.children[0].textContent,'S')
+      assert(block.children[0].classes.has('open-hat'))
+      assert.equal(pad('hat').children[0].textContent,'S')
+      assert(ids.upcoming.textContent.includes('開踩鈸'))
+      if (!openHits) {
+        ids.toggleKeys.send()
+        assert.equal(block.children[0].textContent,'開鈸')
+        ids.toggleKeys.send()
+      }
+      if (openHits++%2) touch(35,470)
+      else key('KeyS')
+      assert.equal(ids.instrument.textContent,'開踩鈸')
+      continue
+    }
     assert.equal(block.children[0].textContent,drum.key)
     if (i++%2) touch(drum.x,drum.y)
     else key('Key'+drum.key)
   }
   runTo(zero+214.1)
+  assert(openHits>1)
   checkFreePlay()
   assert.equal(ids.rank.textContent,'S+')
   assert.equal(ids.finalScore.textContent,'1,000,000')
@@ -494,5 +510,24 @@ async function exercise() {
   assert.equal(ids.result.hidden,false)
   assert.equal(stat(5),bridge.notes.length)
   console.log('Delayed seek sample, duration timeout and metronome replay of a selected section OK')
+
+  ids.close.send()
+  levels[2].send()
+  choose('final')
+  const final=new R.Challenge(2,R.arrangement('custom',128,185.73),'final')
+  const downbeat=now+.09+4*final.interval
+  ids.practice.send()
+  assert.deepEqual(final.notes.slice(-4).map(n=>n.id),['snare','tom1','tom2','floor'])
+  for (const n of final.notes) {
+    runTo(downbeat+n.beat*final.interval)
+    assert.equal(ids.progress.hidden,false)
+    key('Key'+(n.voice==='open'?'S':R.byId[n.id].key))
+  }
+  runTo(downbeat+final.beats*final.interval+.01)
+  assert.equal(ids.result.hidden,false)
+  assert.equal(stat(0),final.notes.length)
+  assert.equal(stat(2),0)
+  assert.equal(ids.finalScore.textContent,'1,000,000')
+  console.log('Advanced section with open hats, three simultaneous hits and the last sixteenth of the fill OK')
 }
 exercise().catch(err=>{console.error(err);process.exitCode=1})
