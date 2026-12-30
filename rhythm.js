@@ -45,15 +45,22 @@ const Rhythm = (() => {
     verse2:'主歌 2',pre2:'預副歌 2',chorus2:'副歌 2',post2:'副歌後段 2',
     bridge:'橋段',final:'最後副歌',post3:'副歌後段 3',outro:'尾奏'
   }
-  // Relative bar weights. Round cumulative boundaries, leaving the fractional
-  // last bar in the outro so that the transport ends at the exact duration.
-  const lilac={intro:4,verse1:12,pre1:8,chorus1:8,post1:8,verse2:8,pre2:8,
-    chorus2:8,post2:8,bridge:8,final:8,post3:8,outro:6}
+  // Supplied reference times in seconds. Quantize each cue independently so
+  // that rounding or a longer video cannot move subsequent downbeats.
+  const lilacCues={intro:0,verse1:7.6,pre1:25.6,chorus1:41.6,post1:59.2,
+    verse2:76.7,pre2:94,chorus2:110.5,post2:128.2,bridge:145.5,final:160.5,
+    post3:178.2,outro:194.8}
   const pop={intro:4,verse1:16,pre1:8,chorus1:8,post1:8,verse2:16,pre2:8,
     chorus2:8,bridge:8,final:12,outro:4}
+  const popBars=Object.values(pop).reduce((a,b)=>a+b,0)
+  function practiceDuration(key,bpm) {
+    return key==='iu-lilac'?214:popBars*240/bpm
+  }
   function form(key) {
-    return Object.entries(key==='iu-lilac'?lilac:pop).map(([id,weight])=>({
-      id,name:names[id],kind:id.replace(/\d$/,''),weight
+    const anchored=key==='iu-lilac'
+    return Object.keys(anchored?lilacCues:pop).map(id=>({
+      id,name:names[id],kind:id.replace(/\d$/,''),
+      ...(anchored?{cue:lilacCues[id]}:{weight:pop[id]})
     }))
   }
   function arrangement(key,bpm,duration,offset=0) {
@@ -67,15 +74,19 @@ const Rhythm = (() => {
     if (beats<parts.length) parts=parts.slice(0,1)
     const step=beats>=4*parts.length?4:1
     const units=Math.floor(beats/step+1e-9)
-    const total=parts.reduce((sum,p)=>sum+p.weight,0)
     let weight=0,from=0
     const sections=parts.map((part,i)=>{
-      weight+=part.weight
-      const last=i===parts.length-1
-      const boundary=Math.min(units-(parts.length-i-1),Math.round(units*weight/total))
-      const to=last?beats:Math.max(from+step,boundary*step)
+      const next=parts[i+1]
+      let to=beats
+      if (next) {
+        // The saved phase shifts both the notes and the seek point below.
+        weight+=part.weight || 0
+        const target=next.cue!==undefined ? next.cue/(interval*step) : units*weight/popBars
+        const boundary=Math.min(units-(parts.length-i-1),Math.round(target))
+        to=Math.max(from+step,boundary*step)
+      }
       const start=i===0?0:offset+from*interval
-      const end=last?duration:offset+to*interval
+      const end=next?offset+to*interval:duration
       const section={...part,from,to,start,end}
       from=to
       return section
@@ -212,6 +223,6 @@ const Rhythm = (() => {
       return {grade:3}
     }
   }
-  return {instruments,byId,byKey,touch,bpm,levels,previewBeats,form,arrangement,Challenge}
+  return {instruments,byId,byKey,touch,bpm,levels,previewBeats,form,practiceDuration,arrangement,Challenge}
 })()
 if (typeof module!=='undefined') module.exports=Rhythm

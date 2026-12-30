@@ -3,18 +3,19 @@ const Drums = (() => {
   const rate = 32000
   const tau = 2 * Math.PI
   const cymbals = {
-    hat:   [.18, 5500, .045, 34, .43],
-    open:  [1.1, 5000, .21, 62, .46],
-    crash: [3.7, 3000, .73, 96, .6],
-    splash:[1.6, 4500, .32, 74, .52],
-    ride:  [3.1, 3150, .64, 80, .5],
-    bell:  [2.4, 2880, .54, 62, .54]
+    // Length (s), wash center (Hz), decay (s), mode pairs, peak
+    hat:   [.15, 6200, .023, 44, .34],
+    open:  [1.1, 5500, .155, 72, .37],
+    crash: [3.0, 3650, .43, 104, .34],
+    splash:[1.5, 4700, .235, 72, .38],
+    ride:  [2.5, 3900, .33, 76, .33],
+    bell:  [2.1, 3200, .31, 62, .41]
   }
   const skins = {
-    // length, fundamental, decay, stick attack
-    kick: [.85, 53, .134, .23], snare: [.68, 182, .094, .31],
-    rim: [.44, 332, .061, .6], tom1:[1,148,.156,.18],
-    tom2:[1.12,119,.184,.19], floor:[1.4,87,.236,.21]
+    // Length (s), settled pitch (Hz), decay (s), stick level, peak
+    kick: [.63, 54, .082, .83, .92], snare: [.42, 190, .045, 1.20, .89],
+    rim: [.39, 318, .042, .95, .73], tom1:[.78,154,.108,.72,.78],
+    tom2:[.92,116,.128,.77,.80], floor:[1.12,86,.157,.82,.83]
   }
   function random(seed) {
     return ()=> {
@@ -38,44 +39,72 @@ const Drums = (() => {
       gate*=rise
     }
   }
+  // Unity-peak bandpass biquad. Build once per rendered voice, outside the
+  // audio callback, so the Worker and synchronous fallback produce the same PCM.
+  function bandpass(hz,q) {
+    const w=tau*hz/rate
+    const alpha=Math.sin(w)/(2*q)
+    const b=alpha/(1+alpha),a1=2*Math.cos(w)/(1+alpha),a2=(1-alpha)/(1+alpha)
+    let x1=0,x2=0,y1=0,y2=0
+    return x=>{
+      const y=b*(x-x2)+a1*y1-a2*y2
+      x2=x1
+      x1=x
+      y2=y1
+      y1=y
+      return y
+    }
+  }
   function membrane(id,rand) {
-    const [length,f,decay,attack] = skins[id]
+    const [length,f,decay,stick] = skins[id]
     const out = new Float32Array(Math.ceil(length*rate))
     const bass = id==='kick'
     const snare = id==='snare' || id==='rim'
-    const pitch = bass ? 1.26 : snare ? .2 : .44
-    const stick = bass ? .009 : .0038
-    let lo=0, mid=0, high=0, bright=0
+    const bend=bass ? 1.65 : snare ? .19 : .32
+    const settle=bass ? .012 : snare ? .009 : .021
+    const impact=bandpass(bass ? 2450 : snare ? 3150 : 1870,.9)
+    const wires=bandpass(2350,.82),sizzle=bandpass(4750,1.12)
     for (let i=0; i<out.length; i++) {
       const t=i/rate
-      const p=tau*f*(t+pitch*.019*(1-Math.exp(-t/.019)))
-      const v=rand()
-      lo+=.09*(v-lo)
-      mid+=.41*(v-mid)
-      high+=.8*(v-high)
-      bright+=.93*(v-bright)
-      const body = Math.sin(p) + .28*Math.sin(p*1.012) + .11*Math.sin(p*2.04)
-      const stickNoise = (mid-lo)*1.4 + (bright-high)*.6
-      let value = body*Math.exp(-t/decay)*(bass ? 1.2:snare?.55:.84)
-      value += attack*stickNoise*Math.exp(-t/stick)*4
+      // Integrate the pitch drop of a flexing head. Dampen the upper modes
+      // faster than the fundamental to avoid a pitched metallic tail.
+      const p=tau*f*(t+bend*settle*(1-Math.exp(-t/settle)))
+      const env=Math.exp(-t/decay)
+      const skin=Math.sin(p)+env*(.19*Math.sin(2.03*p+.2)+.08*Math.sin(3.08*p))
+      let value=skin*env*(1-Math.exp(-t/.0008))*(snare ? .84 : 1)
+      value+=stick*impact(rand())*Math.exp(-t/(bass ? .005 : .0032))
       if (snare) {
-        const wire = (high-mid)*2.3 + .42*(v-lo)+.41*bright
-        const buzz = .86+.14*Math.cos(2*p+.41)
-        value += wire*buzz*(.68*Math.exp(-t/.087)+.35*Math.exp(-t/.028))*(id==='rim'?.33:1)
+        // The lower head drives the wires just after the stick hits. The
+        // bright snap dies first, followed by a short, uneven wire response.
+        const age=Math.max(0,t-.0014)
+        const noise=rand()
+        const rattle=wires(noise)*Math.exp(-age/.055)
+        const snap=sizzle(noise)*Math.exp(-age/.026)
+        const buzz=(1-Math.exp(-age/.0012))*(.87+.13*Math.cos(2*p))
+        const release=Math.min(1,Math.max(0,(.23-t)/.055))
+        value+=(1.47*rattle+.94*snap)*buzz*release*(id==='rim' ? .24 : 1)
       }
       out[i]=value
     }
-    const frequencies=[1.59,2.136,2.298,2.65,2.91,3.16,3.64,4.11,4.79,5.53,6.8,7.4,8.16]
-    frequencies.forEach((ratio,i)=>{
-      const gain = (snare?.53:bass?.16:.32) / (1+i*.52)
-      mode(out,f*ratio,gain,decay*(.8+.2*rand())/(1+.19*i),rand()*3)
-    })
-    if (id==='rim') {
-      for (const freq of [564,901,1470,1820,2374]) mode(out,freq,.45,.068,rand()*3)
-    }
     if (bass) {
-      mode(out,95,.46,.049)
-      mode(out,2830,.25,.006)
+      mode(out,103,.34,.036)
+      mode(out,177,.24,.018)
+      mode(out,830,.22,.006)
+      mode(out,2170,.37,.004)
+    } else {
+      for (const [ratio,gain,damping] of [[1.59,.34,.73],[2.14,.21,.57],[2.31,.16,.42],[2.92,.10,.33]]) {
+        mode(out,f*ratio,gain,decay*damping,rand()*3)
+      }
+      if (snare) {
+        mode(out,760,.39,.008,.4,.0002)
+        mode(out,1640,.46,.0036,1,.00014)
+      } else {
+        mode(out,6.18*f,.25,.018)
+        mode(out,10.5*f,.20,.009)
+      }
+      if (id==='rim') {
+        for (const freq of [564,901,1470,2374]) mode(out,freq,.43,.03,rand()*3)
+      }
     }
     return out
   }
@@ -83,31 +112,32 @@ const Drums = (() => {
     const [length,center,decay,count] = cymbals[id]
     const out = new Float32Array(Math.ceil(length*rate))
     const bell=id==='bell', ride=id==='ride' || bell
+    const hats=id==='hat'||id==='open'
+    const shimmer=bandpass(center,.78),edge=bandpass(hats?8100:6100,1.15)
+    const min=hats?2900:ride?1040:820
+    const max=hats?11600:9600
     // Unequal, closely spaced mode pairs create the beating of a flexing cymbal.
     for (let j=0;j<count;j++) {
-      const f = center*(.19+Math.pow((1+rand())/2,1.42)*2.35)
-      const gain = (.72+.24*rand())/(1+f/center)/Math.sqrt(count)
-      const tail = decay*(.8+.28*rand())/(.62+.44*f/center)
-      const rise = id==='crash' ? .009+Math.abs(rand())*.04 : .001
+      const f = min+(max-min)*((1+rand())/2)**1.18
+      const gain = (.84+.25*rand())/(1+(f/center)**2)/Math.sqrt(count)
+      const tail = decay*(.94+.2*rand())/(.72+.42*f/center)
+      const rise = id==='crash' ? .004+Math.abs(rand())*.022 : .0007
       mode(out,f,gain,tail,rand()*3,rise)
       mode(out,f*(1.005+.004*rand()),gain*.57,tail*.79,rand()*3,rise)
     }
-    let low=0, mid=0
     for (let i=0;i<out.length;i++) {
       const t=i/rate
       const v=rand()
-      low+=.17*(v-low)
-      mid+=.63*(v-mid)
-      const fizz=(v-mid)+.33*(mid-low)
-      const wash=(ride?.26:.82)*(Math.exp(-t/(decay*.69))+.48*Math.exp(-t/.008))
-      out[i]=out[i]*(ride?.5:1)+fizz*wash
+      const fizz=shimmer(v),click=edge(v)
+      const wash=(ride ? .28 : hats ? .83 : .69)*Math.exp(-t/(decay*.84))
+      out[i]=out[i]*(ride ? .52 : 1)+fizz*wash+click*.52*Math.exp(-t/.005)
     }
     if (ride) {
       const f=bell ? 823:641
       for (const ratio of [1,1.47,2.09,3.64,4.81]) {
-        mode(out,f*ratio,(bell?.31:.18)/Math.sqrt(ratio),.51/ratio,rand()*2)
+        mode(out,f*ratio,(bell ? .27 : .14)/Math.sqrt(ratio),.26/ratio,rand()*2)
       }
-      mode(out,3420,.35,.027)
+      mode(out,3420,.35,.016)
     }
     return out
   }
@@ -121,11 +151,12 @@ const Drums = (() => {
     } else {
       out=cymbals[id] ? bronze(id,rand) : membrane(id,rand)
     }
+    const drive=id==='tick' ? 1.28 : .78
     for (let i=0;i<out.length;i++) {
-      out[i]=Math.tanh(out[i]*1.28)*Math.min(1,i/12,(out.length-1-i)/500)
+      out[i]=Math.tanh(out[i]*drive)*Math.min(1,i/12,(out.length-1-i)/500)
       peak=Math.max(peak,Math.abs(out[i]))
     }
-    const gain=(cymbals[id]?.[4] || (id==='tick'?.42:.91))/peak
+    const gain=(id==='tick' ? .42 : (cymbals[id]||skins[id])[4])/peak
     for (let i=0;i<out.length;i++) out[i]*=gain
     return out
   }
@@ -165,15 +196,21 @@ const Drums = (() => {
         this.bus=c.createGain()
         this.wet=c.createGain()
         const clip=c.createWaveShaper()
-        clip.curve=Float32Array.from({length:2049},(_,i)=>Math.tanh((i/1024-1)*2.1))
+        clip.curve=Float32Array.from({length:2049},(_,i)=>Math.tanh((i/1024-1)*1.65))
         this.bus.connect(clip).connect(c.destination)
-        // Short, decorrelated room reflections, well below the dry attack.
+        // Keep sub-bass and bright wire noise out of the room reflections.
+        const highpass=c.createBiquadFilter(),lowpass=c.createBiquadFilter()
+        highpass.type='highpass'
+        highpass.frequency.value=180
+        lowpass.type='lowpass'
+        lowpass.frequency.value=5100
+        this.wet.connect(highpass).connect(lowpass)
         for (const [delay,pan,level] of [[.013,-.7,.51],[.021,.65,.41],[.033,-.2,.38],[.052,.45,.24],[.077,-.45,.13]]) {
           const echo=c.createDelay(.1)
           echo.delayTime.value=delay
           const tap=c.createGain()
           tap.gain.value=level
-          this.wet.connect(echo).connect(tap)
+          lowpass.connect(echo).connect(tap)
           this.pan(tap,pan).connect(this.bus)
         }
         this.mix(this.volume,this.room)
@@ -185,8 +222,8 @@ const Drums = (() => {
       this.volume=volume
       this.room=room
       if (this.ctx) {
-        this.bus.gain.value=volume*.48
-        this.wet.gain.value=room
+        this.bus.gain.value=volume*.41
+        this.wet.gain.value=room*.72
       }
     }
     pan(input,pos) {

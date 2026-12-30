@@ -540,8 +540,7 @@
     }
     hide()
     if (!withVideo) {
-      const bars=R.form(song.key).reduce((sum,s)=>sum+s.weight,0)
-      begin(false,knownDuration || (song.key==='iu-lilac'?214:bars*240/tempo))
+      begin(false,knownDuration || R.practiceDuration(song.key,tempo))
     } else if (mounted && !loading && player.duration) {
       begin(true,player.duration)
     } else {
