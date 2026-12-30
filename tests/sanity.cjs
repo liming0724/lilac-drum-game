@@ -59,7 +59,28 @@ const laneOrder=[
 const lilac=['intro','verse1','pre1','chorus1','post1','verse2','pre2','chorus2','post2','bridge','final','post3','outro']
 const pop=lilac.filter(id=>id!=='post2' && id!=='post3')
 const album=R.arrangement('iu-lilac',115,214)
-assert.deepEqual(album.sections.map(s=>(s.to-s.from)/4).slice(0,-1),[4,12,8,8,8,8,8,8,8,8,8,8])
+const references=[0,7.6,25.6,41.6,59.2,76.7,94,110.5,128.2,145.5,160.5,178.2,194.8]
+const barSeconds=240/115
+assert.deepEqual(album.sections.map(s=>s.from/4),[0,4,12,20,28,37,45,53,61,70,77,85,93])
+assert.equal(album.sections.at(-1).end,214)
+assert.equal(R.practiceDuration('iu-lilac',115),214)
+assert.equal(R.practiceDuration('custom',120),200)
+for (const [i,section] of album.sections.entries()) {
+  const diff=Math.abs(section.start-references[i])
+  assert(diff<=barSeconds/2,section.name+' is off by '+diff+' seconds')
+  assert.equal(section.from%4,0)
+  assert.equal(new R.Challenge(0,album,section.id).seekTime,section.start)
+}
+for (const [duration,phase] of [[213.5,0],[217.35,.23],[325,.41]]) {
+  const plan=R.arrangement('iu-lilac',115,duration,phase)
+  assert.equal(plan.sections.at(-1).end,duration)
+  for (const [i,s] of plan.sections.entries()) {
+    assert.equal(s.from,album.sections[i].from)
+    assert.equal(s.start,i?album.sections[i].start+phase:0)
+    assert.equal(new R.Challenge(2,plan,s.id).start,album.sections[i].start+phase)
+  }
+}
+console.log('LILAC cues within half a bar, stable across media lengths and shifted by saved phase OK')
 assert(Math.abs(album.beats-214*115/60)<1e-9)
 assert.throws(()=>R.arrangement('custom',120,0),RangeError)
 assert.throws(()=>new R.Challenge(0,album,'unknown'),RangeError)
@@ -235,12 +256,60 @@ assert.equal(c.hit('kick',c.end),null)
 c.advance(Infinity)
 assert.equal(c.score,Math.round(10000*(65-25)/c.notes.length))
 assert.deepEqual(c.counts,[0,1,c.notes.length-1])
+const samples={}
 for (const id of [...Object.keys(D.skins),...Object.keys(D.cymbals),'tick']) {
-  const pcm=D.render(id)
+  const pcm=samples[id]=D.render(id)
   assert(pcm.every(x=>Number.isFinite(x)&&Math.abs(x)<1))
   assert(pcm.some(x=>Math.abs(x)>.2))
   assert(Math.abs(pcm.at(-1))<1e-6)
+  if (id==='tick') continue
+  const [length,hz,decay,,gain]=D.skins[id] || D.cymbals[id]
+  assert.equal(pcm.length,Math.ceil(D.rate*length))
+  assert(hz>0 && hz<D.rate/2 && decay>0 && length>=5*decay)
+  const peak=pcm.reduce((max,x)=>Math.max(max,Math.abs(x)),0)
+  assert(Math.abs(peak-gain)<1e-6)
+  if (D.cymbals[id]) assert(peak<.45)
 }
+assert(D.skins.snare[1]>=180 && D.skins.snare[1]<=200)
+assert(D.skins.snare[2]>=.03 && D.skins.snare[2]<=.07)
+assert(D.skins.kick[1]>=45 && D.skins.kick[1]<=65)
+assert(D.cymbals.hat[2]<.04 && D.cymbals.open[2]>.1)
+function rms(id,startMs,endMs) {
+  const x=samples[id].subarray(startMs*D.rate/1000,endMs*D.rate/1000)
+  return Math.sqrt(x.reduce((sum,v)=>sum+v*v,0)/x.length)
+}
+// Measure the actual PCM. A 100 ms window gives 10 Hz bins without a dependency.
+function spectrum(id,maxHz) {
+  const out=[]
+  const start=D.rate*.015,n=D.rate/10
+  for (let hz=0;hz<=maxHz;hz+=10) {
+    const step=2*Math.PI*hz/D.rate
+    let re=0,im=0
+    for (let i=0;i<n;i++) {
+      const v=samples[id][start+i]
+      re+=v*Math.cos(i*step)
+      im+=v*Math.sin(i*step)
+    }
+    out.push(re*re+im*im)
+  }
+  return out
+}
+const dominant=bins=>bins.indexOf(Math.max(...bins))*10
+const snare=spectrum('snare',D.rate/2)
+const energy=(low,high)=>snare.slice(low/10,high/10).reduce((a,b)=>a+b,0)
+const total=energy(0,D.rate/2)
+assert(dominant(snare)>=180 && dominant(snare)<=200)
+assert(energy(130,260)/total>.35)
+assert(energy(1800,8000)/total>.10)
+assert(energy(8000,D.rate/2)/total<.08)
+assert(rms('snare',0,5)>1.5*rms('snare',20,70))
+assert(rms('snare',200,280)<.01)
+assert(rms('kick',5,20)>.3 && rms('kick',250,320)<.04)
+assert(rms('hat',80,115)<.01 && rms('open',80,115)>.04)
+for (const id of ['crash','ride']) assert(rms(id,20,70)<.6*rms('snare',20,70))
+const pitches=toms.map(id=>dominant(spectrum(id,250)))
+assert(pitches[0]>pitches[1] && pitches[1]>pitches[2])
+console.log('Synthesized PCM, snare body and wire bands, transients, tails, tom pitches and balance OK')
 assert.equal(S.videoId(S.watch(S.list[0].id)),S.list[0].id)
 assert.deepEqual(S.list.map(s=>s.id),[
   '04tYkKUPPv4','I0_ZXHzKysc','0-q1KafFCLU','JleoAppaxi0',

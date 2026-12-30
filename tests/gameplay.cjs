@@ -291,7 +291,7 @@ async function exercise() {
   assert.notDeepEqual(positions(),frozen)
   runTo(now+44)
   assert.equal(ids.progress.hidden,false)
-  assert.equal(ids.mode.textContent,'預副歌 1')
+  assert.equal(ids.mode.textContent,'副歌 1')
   runTo(now+170)
   assert.equal(ids.finalScore.textContent,'0')
   ids.close.send()
@@ -418,6 +418,7 @@ async function exercise() {
   const part=new R.Challenge(0,R.arrangement('iu-lilac',115,duration,phase),'chorus2')
   choose('chorus2')
   ids.start.send()
+  assert(Math.abs(youtube.seeks.at(-1)-(53*240/115+phase))<1e-8)
   assert.equal(youtube.seeks.at(-1),part.start)
   assert.equal(ids.bar.value,part.start)
   assert.equal(ids.mode.textContent,'副歌 2')
@@ -447,6 +448,26 @@ async function exercise() {
   youtube.change(1)
   checkFreePlay()
   assert.equal(ids.modal.open,false)
+
+  // The longer MV has its own calibration and the same reference downbeats.
+  ids.version.send()
+  ids.listen.send()
+  await flush()
+  assert.equal(youtube.opts.videoId,'v7bnOxV4jAc')
+  youtube.duration=325
+  youtube.position=8.71
+  key('KeyB')
+  const mvPhase=stored.calibrations['iu-lilac|v7bnOxV4jAc'].offset
+  assert.notEqual(mvPhase,phase)
+  choose('pre1')
+  ids.start.send()
+  assert(Math.abs(youtube.seeks[0]-(12*240/115+mvPhase))<1e-8)
+  const mvOrigin=waitForStart()
+  runTo(mvOrigin+20*240/115+mvPhase+.02)
+  assert.equal(ids.result.hidden,false)
+  assert.equal(youtube.state,2)
+  assert.equal(stored.calibrations['iu-lilac|04tYkKUPPv4'].offset,phase)
+  ids.close.send()
 
   // Custom URLs have a fresh duration, the generic form and the selected tempo.
   ids.songsBtn.send()
