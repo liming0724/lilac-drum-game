@@ -3,11 +3,17 @@
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm')
 const assert=require('node:assert/strict')
 const R=require('../rhythm.js')
+const S=require('../songs.js')
 const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8')
-let now=0,frame,shared,stored,youtube,offline=false
-const sounds=[]
+let now=0,frame,shared,stored,youtube,drumBus,offline=false
+const sounds=[],velocities=[]
 class AudioNode {
-  connect(dest) { return dest }
+  constructor(kind) { this.kind=kind }
+  connect(dest) {
+    if (dest?.kind==='WaveShaper') drumBus=this
+    if (this.kind==='BiquadFilter' && dest?.kind==='Gain') velocities.push(dest.gain.value)
+    return dest
+  }
   get gain(){return this}
   get pan(){return this}
   get delayTime(){return this}
@@ -23,7 +29,7 @@ class Context {
   resume(){this.state='running';return Promise.resolve()}
   createBuffer(n,length){return {getChannelData:()=>new Float32Array(length)}}
 }
-for(const type of ['Gain','BufferSource','Delay','WaveShaper','StereoPanner','BiquadFilter']) Context.prototype['create'+type]=()=>new AudioNode()
+for(const type of ['Gain','BufferSource','Delay','WaveShaper','StereoPanner','BiquadFilter']) Context.prototype['create'+type]=()=>new AudioNode(type)
 class Element {
   tagName='DIV'
   children=[]
@@ -53,13 +59,16 @@ class Element {
   getBoundingClientRect(){return {top:25,left:30,width:600,height:385}}
 }
 const html=read('index.html')
-const ids=Object.fromEntries([...html.matchAll(/ id="([^"]+)"/g)].map(m=>[m[1],new Element()]))
-for(const k of ['volume','room','delay']) {
-  ids[k].min=k==='delay'?-150:0
-  ids[k].max=k==='delay'?300:100
+let ids
+function loadGame() {
+  ids=Object.fromEntries([...html.matchAll(/ id="([^"]+)"/g)].map(m=>[m[1],new Element()]))
+  for (const [,id,min,max] of html.matchAll(/<input type="range" id="([^"]+)" min="(-?\d+)" max="(\d+)"/g)) {
+    Object.assign(ids[id],{min,max})
+  }
+  ids.kit.append(Object.assign(new Element(),{className:'hardware'}))
+  ids.listen.append(...['span','use'].map(t=>Object.assign(new Element(),{tagName:t.toUpperCase()})))
+  vm.runInContext(read('game.js'),ctx,{filename:'game.js'})
 }
-ids.kit.append(Object.assign(new Element(),{className:'hardware'}))
-ids.listen.append(...['span','use'].map(t=>Object.assign(new Element(),{tagName:t.toUpperCase()})))
 const list=len=>Array.from({length:len},()=>new Element())
 const levels=list(3), beats=list(4)
 const document=Object.assign(new Element(),{
@@ -81,6 +90,10 @@ class Player {
   }
   getCurrentTime(){return this.position}
   getDuration(){return this.duration}
+  setVolume(value){
+    assert(Number.isInteger(value) && value>=0 && value<=100)
+    this.volume=value
+  }
   seekTo(seconds,allowSeekAhead){
     assert.equal(allowSeekAhead,true)
     this.seeks.push(seconds)
@@ -100,7 +113,10 @@ const ctx=vm.createContext({
   location:{protocol:'https:',origin:'https://example.org',href:'https://example.org/lilac-drum-game/'},
   performance:{now:()=>now*1000},
   navigator:{clipboard:{writeText:t=>{shared=t}}},
-  localStorage:{getItem:()=>stored,setItem:(_,s)=>{stored=JSON.parse(s)}},
+  localStorage:{
+    getItem:key=>key==='lilac-acoustic-v2' && stored?JSON.stringify(stored):null,
+    setItem:(key,s)=>{assert.equal(key,'lilac-acoustic-v2'); stored=JSON.parse(s)}
+  },
   requestAnimationFrame:fn=>{frame=fn},
   setTimeout:()=>1,clearTimeout(){},
   fetch:async url=>{
@@ -112,7 +128,7 @@ const ctx=vm.createContext({
     return {ok:true,json:async()=>json}
   }
 })
-for(const file of ['sound.js','songs.js','rhythm.js','game.js']) vm.runInContext(read(file),ctx,{filename:file})
+for(const file of ['sound.js','songs.js','rhythm.js']) vm.runInContext(read(file),ctx,{filename:file})
 const key=code=>document.send('keydown',{code})
 const flush=()=>new Promise(r=>setImmediate(r))
 function runTo(end) {
@@ -161,7 +177,14 @@ function checkFreePlay(){
     assert.equal(p.children[0].textContent,drum.key)
   }
 }
+function setSlider(id,value) {
+  ids[id].value=String(value)
+  ids[id].send('input')
+  assert.equal(ids[id+'Text'].textContent,value+'%')
+  assert.equal(stored.prefs[id],value)
+}
 async function exercise() {
+  loadGame()
   await flush()
   touch(602,707)
   assert.equal(ids.instrument.textContent,'大鼓')
@@ -170,11 +193,34 @@ async function exercise() {
   key('KeyS')
   key('KeyD')
   assert.equal(sounds.length,4)
+  assert.equal(ids.musicVolume.value,35)
+  assert.equal(ids.volume.value,95)
+  const defaultGain=drumBus.gain.value
+  assert(defaultGain>.84*.41)
+  ids.listen.send()
+  await flush()
+  assert.equal(youtube.volume,35)
   ids.settingsBtn.send()
-  ids.volume.value=68
-  ids.volume.send('input')
+  setSlider('musicVolume',0)
+  assert.equal(youtube.volume,0)
+  assert.equal(drumBus.gain.value,defaultGain)
+  setSlider('volume',0)
+  assert.equal(drumBus.gain.value,0)
+  ids.reset.send()
+  assert.equal(youtube.volume,35)
+  assert.equal(drumBus.gain.value,defaultGain)
+  setSlider('musicVolume',27)
+  setSlider('volume',68)
+  assert.equal(youtube.volume,27)
+  assert(Math.abs(drumBus.gain.value/defaultGain-68/95)<1e-8)
   ids.close.send()
-  assert.equal(stored.prefs.volume,68)
+  ids.eject.send()
+  loadGame()
+  assert.equal(ids.musicVolume.value,27)
+  assert.equal(ids.volume.value,68)
+  assert.equal(ids.musicVolumeText.textContent,'27%')
+  assert.equal(ids.volumeText.textContent,'68%')
+  console.log('Independent music and kit gains, mute, reset and localStorage reload OK')
   // All difficulties use the complete arrangement even for metronome practice.
   const album=R.arrangement('iu-lilac',115,214)
   assert.equal(ids.section.value,'full')
@@ -301,6 +347,8 @@ async function exercise() {
   assert.equal(youtube.opts.playerVars.playsinline,1)
   assert.equal(youtube.opts.playerVars.autoplay,1)
   assert.equal(youtube.state,1)
+  assert.equal(youtube.volume,27)
+  assert(Math.abs(drumBus.gain.value/defaultGain-68/95)<1e-8)
   for(let i=0;i<5;i++) { key('KeyA'); runTo(now+.5) }
   assert.equal(ids.bpm.value,120)
   key('KeyB')
@@ -325,6 +373,13 @@ async function exercise() {
   assert.notDeepEqual(positions(),buffered)
   youtube.pauseVideo()
   assert(ids.modal.open)
+  ids.pauseMix.send()
+  assert.equal(ids.mix.hidden,false)
+  setSlider('musicVolume',43)
+  assert.equal(youtube.volume,43)
+  ids.close.send()
+  assert.equal(ids.break.hidden,false)
+  assert.equal(youtube.state,2)
   ids.resume.send()
   runTo(now+1)
   assert.equal(youtube.state,1)
@@ -344,10 +399,12 @@ async function exercise() {
   ids.listen.send()
   await flush()
   assert.equal(youtube.opts.videoId,'I0_ZXHzKysc')
+  assert.equal(youtube.volume,43)
   ids.version.send()
   ids.listen.send()
   await flush()
   assert.equal(youtube.opts.videoId,'D1PvIWdJ8xo')
+  assert.equal(youtube.volume,43)
   ids.version.send()
   ids.listen.send()
   await flush()
@@ -376,6 +433,7 @@ async function exercise() {
   ids.start.send()
   await flush()
   assert.equal(youtube.opts.playerVars.autoplay,0)
+  assert.equal(youtube.volume,43)
   youtube.duration=0
   runTo(now+1)
   assert.equal(ids.progress.hidden,true)
@@ -484,6 +542,7 @@ async function exercise() {
   runTo(now+.02)
   const bridge=new R.Challenge(0,R.arrangement('custom',128,185.73),'bridge')
   assert.equal(youtube.opts.videoId,sampleId)
+  assert.equal(youtube.volume,43)
   assert.equal(youtube.seeks[0],bridge.start)
   assert.equal(ids.bar.max,185.73)
   assert.equal(ids.mode.textContent,'橋段')
@@ -549,6 +608,35 @@ async function exercise() {
   assert.equal(stat(0),final.notes.length)
   assert.equal(stat(2),0)
   assert.equal(ids.finalScore.textContent,'1,000,000')
-  console.log('Advanced section with open hats, three simultaneous hits and the last sixteenth of the fill OK')
+  console.log('Advanced section with open hats, two-note chords and the last sixteenth of the fill OK')
+
+  // Play through soft subdivisions and alternating triplets with keyboard input.
+  for (const songKey of ['iu-celebrity','blackpink-how-you-like-that']) {
+    const index=S.list.findIndex(s=>s.key===songKey)
+    const {bpm}=S.list[index]
+    ids.close.send()
+    ids.songsBtn.send()
+    ids.songs.children[index].send()
+    choose('chorus1')
+    const plan=R.arrangement(songKey,bpm,R.practiceDuration(songKey,bpm))
+    const chorus=new R.Challenge(2,plan,'chorus1')
+    const firstBeat=now+.09+4*chorus.interval
+    ids.practice.send()
+    for (const n of chorus.notes) {
+      runTo(firstBeat+n.beat*chorus.interval)
+      key('Key'+R.byId[n.id].key)
+      assert.equal(velocities.at(-1),.95*(n.velocity??1))
+    }
+    runTo(firstBeat+chorus.beats*chorus.interval+.01)
+    assert.equal(stat(0),chorus.notes.length)
+    assert.equal(ids.finalScore.textContent,'1,000,000')
+  }
+  // An older save has no music preference. Preserve its drum level and scores.
+  delete stored.prefs.musicVolume
+  loadGame()
+  assert.equal(ids.musicVolume.value,35)
+  assert.equal(ids.volume.value,68)
+  assert.equal(stored.best['04tYkKUPPv4|practice|2|115|full'],1000000)
+  console.log('Live soft hats, triplet scoring and legacy mix preferences OK')
 }
 exercise().catch(err=>{console.error(err);process.exitCode=1})

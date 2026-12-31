@@ -84,11 +84,29 @@ console.log('LILAC cues within half a bar, stable across media lengths and shift
 assert(Math.abs(album.beats-214*115/60)<1e-9)
 assert.throws(()=>R.arrangement('custom',120,0),RangeError)
 assert.throws(()=>new R.Challenge(0,album,'unknown'),RangeError)
-for (const {key,bpm} of [...S.list,{key:'custom',bpm:162}]) {
+const tracks=[...S.list,{key:'custom',bpm:162}]
+function checkPlayable(c) {
+  let previous=-1,maxSimultaneous=0
+  const chord=new Set()
+  for (const {beat,id} of c.notes) {
+    assert(beat>=0 && beat<c.beats && R.byId[id])
+    // Twelfths of a beat cover both sixteenths and eighth-note triplets.
+    const tick=Math.round(beat*12)
+    assert(Math.abs(beat*12-tick)<1e-8 && tick>=previous)
+    if (tick!==previous) chord.clear()
+    assert(!chord.has(id),'Duplicate '+id+' on beat '+beat)
+    chord.add(id)
+    maxSimultaneous=Math.max(maxSimultaneous,chord.size)
+    previous=tick
+  }
+  assert(maxSimultaneous>0 && maxSimultaneous<=2,[c.plan.key,c.name,c.level,maxSimultaneous].join(' '))
+}
+for (const {key,bpm} of tracks) {
   for (const duration of [187.35,214,267.123]) {
     const plan=R.arrangement(key,bpm,duration,.23)
     assert.deepEqual(plan.sections.map(s=>s.id),key==='iu-lilac'?lilac:pop)
     const full=new R.Challenge(2,plan)
+    checkPlayable(full)
     assert.equal(full.seekTime,0)
     assert.equal(full.start,.23)
     assert.equal(full.end,duration)
@@ -120,12 +138,14 @@ for (const {key,bpm} of [...S.list,{key:'custom',bpm:162}]) {
     assert.deepEqual(joined,full.notes)
   }
 }
-for (const duration of [.1,3.1,7,12.225,24,50]) {
-  for (const tempo of [40,115,240]) {
-    const plan=R.arrangement('custom',tempo,duration,.12)
-    for (const part of plan.sections) {
-      const c=new R.Challenge(2,plan,part.id)
-      assert(c.notes.length>0 && c.notes.every(n=>n.beat>=0 && n.beat<c.beats))
+for (const {key} of tracks) {
+  for (const duration of [.1,3.1,7,12.225,24,50]) {
+    for (const tempo of [40,115,240]) {
+      const plan=R.arrangement(key,tempo,duration,.12)
+      for (const level of [0,1,2]) {
+        checkPlayable(new R.Challenge(level,plan))
+        for (const part of plan.sections) checkPlayable(new R.Challenge(level,plan,part.id))
+      }
     }
   }
 }
@@ -133,66 +153,124 @@ console.log('Exact media end, gapless section selection, calibrated chart slices
 
 const backbone=n=>['kick','snare','crash'].includes(n.id)
 const toms=['tom1','tom2','floor']
-const kicks={
+const lilacKicks={
   intro:[1],verse:[1,3],pre:[1,2.5,3],chorus:[1,2,3,4],
   post:[1,3,3.5],bridge:[1],final:[1,2,3,4,4.5],outro:[1,3]
 }
+function bar(c,start=4) {
+  return c.notes.filter(n=>n.beat>=start && n.beat<start+4)
+    .map(n=>[Math.round((1+n.beat-start)*12)/12,n.voice||n.id,n.velocity??1])
+}
+const beatsOf=(line,voice)=>line.filter(x=>x[1]===voice).map(x=>x[0])
+const signatures=[new Set(),new Set(),new Set()]
 function checkGrooves(plan) {
+  const ballad=plan.key==='iu-love-wins-all',trap=plan.key==='blackpink-how-you-like-that'
+  for (const level of [0,1,2]) {
+    const full=new R.Challenge(level,plan)
+    checkPlayable(full)
+    const section=id=>new R.Challenge(level,plan,id)
+    const density=c=>c.notes.length/c.beats
+    const verse=section('verse1'),chorus=section('chorus1')
+    assert(density(section('bridge'))<density(verse) && density(verse)<density(chorus),plan.key+' '+level)
+    // Compare only note patterns, independent of tempo, title or section lengths.
+    signatures[level].add(JSON.stringify([bar(verse),bar(chorus)]))
+    const joined=plan.sections.flatMap(s=>section(s.id).notes.map(n=>({...n,beat:n.beat+s.from})))
+    assert.deepEqual(joined,full.notes)
+  }
   for (const {id,kind} of plan.sections) {
     const parts=[0,1,2].map(level=>new R.Challenge(level,plan,id))
     assert(parts[0].notes.every(backbone))
     for (const c of parts) {
+      checkPlayable(c)
       const {level,notes,beats}=c
       assert.deepEqual(notes.filter(backbone),parts[0].notes)
       const accent=kind==='chorus'||kind==='final'
+      const splash=level===2 && id==='post1' && !ballad
       assert.deepEqual(notes.filter(n=>n.id==='crash').map(n=>n.beat),accent?[0]:[])
-      assert.deepEqual(notes.filter(n=>n.id==='splash').map(n=>n.beat),level===2 && id==='post1'?[0]:[])
+      assert.deepEqual(notes.filter(n=>n.id==='splash').map(n=>n.beat),splash?[0]:[])
       const fillStart=kind==='outro'?Infinity:beats-2
       for (const n of notes) {
-        if (n.id==='snare') assert([1,3].includes(n.beat%4))
+        if (n.id==='snare') assert((ballad?[2]:[1,3]).includes(n.beat%4))
         if (toms.includes(n.id)) assert(n.beat>=fillStart)
-        if (n.id==='ride') assert(level===2 && kind==='post')
+        if (n.id==='ride') assert(ballad || (level===2 && kind==='post'))
+        if (n.id==='hat' && level===1) assert.equal(n.beat%.5,0)
         if (n.voice==='open') {
-          assert(level===2 && accent && n.id==='hat')
+          assert(level===2 && n.id==='hat')
           assert.equal(n.beat%1,.5)
         }
       }
       if (kind!=='outro') {
         const end=notes.filter(n=>n.beat>=fillStart).map(n=>[n.beat-fillStart,n.id])
-        const expected=[[0,'kick'],[1,'snare']]
-        if (level===1) expected.push([1.5,'floor'])
-        if (level===2) expected.push([1.25,'tom1'],[1.5,'tom2'],[1.75,'floor'])
+        const beforeDrop=trap && (kind==='pre' || kind==='bridge')
+        const expected=ballad?[[0,'snare']]:[[0,'kick']]
+        if (!beforeDrop) {
+          if (!ballad) expected.push([1,'snare'])
+          if (level===1) expected.push([1.5,'floor'])
+          if (level===2 && ballad) expected.push([1,'tom2'],[1.5,'floor'])
+          if (level===2 && !ballad) expected.push([1.25,'tom1'],[1.5,'tom2'],[1.75,'floor'])
+        }
         assert.deepEqual(end,expected)
       }
-      // Compare every straight bar to the second bar, including articulations.
-      // Only the opening accent, transition and final release may differ.
-      const bar=start=>notes.filter(n=>n.beat>=start && n.beat<start+4)
-        .map(n=>[1+n.beat-start,n.voice||n.id])
-      const reference=bar(4)
-      const beatsOf=voice=>reference.filter(x=>x[1]===voice).map(x=>x[0])
-      assert.deepEqual(beatsOf('kick'),kicks[kind])
-      assert.deepEqual(beatsOf('snare'),[2,4])
-      if (level===1 && !['intro','bridge','outro'].includes(kind)) {
-        assert.deepEqual(beatsOf('hat'),[1,1.5,2,2.5,3,3.5,4,4.5])
+      const reference=bar(c)
+      assert.deepEqual(beatsOf(reference,'snare'),ballad?(['intro','bridge'].includes(kind)?[]:[3]):[2,4])
+      if (plan.key==='iu-lilac') {
+        assert.deepEqual(beatsOf(reference,'kick'),lilacKicks[kind])
+        if (level===1 && !['intro','bridge','outro'].includes(kind)) {
+          assert.deepEqual(beatsOf(reference,'hat'),[1,1.5,2.5,3,3.5,4.5])
+        }
+        if (level===2 && accent) assert.deepEqual(beatsOf(reference,'open'),[1.5,2.5,3.5,4.5])
+        if (level===2 && kind==='final') assert.equal(beatsOf(reference,'hat').length,10)
+        if (level===2 && kind==='pre') assert.equal(beatsOf(reference,'hat').length,12)
+        if (level===2 && kind==='post') assert.equal(beatsOf(reference,'ride').length,8)
+        if (kind==='bridge') assert.equal(reference.length,3)
       }
-      if (level===2 && accent) assert.deepEqual(beatsOf('open'),[1.5,2.5,3.5,4.5])
-      if (level===2 && kind==='final') assert.equal(beatsOf('hat').length,12)
-      if (level===2 && kind==='pre') assert.equal(beatsOf('hat').length,12)
-      if (level===2 && kind==='post') assert.equal(beatsOf('ride').length,8)
-      if (kind==='bridge') assert.equal(reference.length,3)
+      // Trap alternates straight and triplet bars. Ignore opening and ending accents.
       const until=kind==='outro'?notes.at(-1).beat:fillStart
       for (let start=0;start<until;start+=4) {
         const regular=([beat,drum])=>start+beat-1<until &&
-          !(start===0 && beat===1 && (accent || (level===2 && id==='post1')) && drum!=='kick')
-        assert.deepEqual(bar(start).filter(regular),reference.filter(regular),id+' bar '+(1+start/4))
+          !(start===0 && beat===1 && (accent || splash) && drum!=='kick')
+        const expected=trap && accent && start%8===0?bar(c,8):reference
+        assert.deepEqual(bar(c,start).filter(regular),expected.filter(regular),id+' bar '+(1+start/4))
       }
     }
   }
 }
-for (const {key,bpm} of [...S.list,{key:'custom',bpm:168}]) {
-  checkGrooves(R.arrangement(key,bpm,214,.09))
+for (const {key,bpm} of tracks) checkGrooves(R.arrangement(key,bpm,214,.09))
+for (const set of signatures) assert.equal(set.size,tracks.length)
+console.log('Distinct grooves, section dynamics, accents, fills and max simultaneous <= 2 on every difficulty OK')
+
+// Keep the same calibrated tempo for all songs so selection cannot rely on BPM.
+const pattern=(key,id='chorus1')=>bar(new R.Challenge(2,R.arrangement(key,120,210),id))
+const offbeats=[1.5,2.5,3.5,4.5]
+for (const key of ['iu-lilac','iu-eight','bts-dynamite']) {
+  const line=pattern(key)
+  assert.deepEqual(beatsOf(line,'open'),offbeats)
+  for (const beat of [2,4]) {
+    assert.deepEqual(line.filter(n=>n[0]===beat).map(n=>n[1]).sort(),['kick','snare'])
+  }
 }
-console.log('Stable grooves, shared kicks, backbeats on 2 and 4, hat subdivisions, accents and descending fills OK')
+const rock=pattern('iu-blueming','verse1')
+assert.deepEqual(beatsOf(rock,'kick'),[1,3.5])
+assert.deepEqual(beatsOf(rock,'hat'),[1,1.5,2,2.5,3,3.5,4,4.5])
+const electro=pattern('iu-celebrity')
+assert.deepEqual(beatsOf(electro,'kick'),[1,1.75,2.5,3.5])
+assert.equal(beatsOf(electro,'hat').length,16)
+assert.equal(electro.filter(([,id,v])=>id==='hat' && v<1).length,12)
+assert.deepEqual(beatsOf(pattern('iu-eight'),'kick'),[1,2,3,4])
+assert.equal(beatsOf(pattern('iu-eight','verse1'),'hat').length,4)
+const ballad=pattern('iu-love-wins-all')
+assert.deepEqual(beatsOf(ballad,'kick'),[1])
+assert.deepEqual(beatsOf(ballad,'snare'),[3])
+assert.deepEqual(ballad.filter(([,id])=>id==='ride').map(n=>n[2]),[.65,.65,.65,.65])
+const disco=pattern('bts-dynamite')
+assert.deepEqual(beatsOf(disco,'kick'),[1,2,2.5,3,4])
+assert.equal(beatsOf(disco,'hat').length,10)
+const trap=pattern('blackpink-how-you-like-that')
+assert.deepEqual(beatsOf(trap,'kick'),[1,1.75,2.5,3,3.75])
+assert.deepEqual(beatsOf(trap,'hat').slice(-3),[4,4+1/3,4+2/3])
+assert.deepEqual(pattern('custom'),pattern('unknown'))
+assert.deepEqual(beatsOf(pattern('custom','verse1'),'kick'),[1,3])
+console.log('Song-specific kicks, open hats, soft sixteenths, half-time ride, trap triplets and pop fallback OK')
 for (const level of [0,1,2]) {
   const density=id=>{
     const c=new R.Challenge(level,album,id)
@@ -211,16 +289,8 @@ for (const level of [0,1,2]) {
     assert.deepEqual(c.lanes.map(d=>d.id),laneOrder[level])
     assert.deepEqual(c.preview(-R.previewBeats-.01),[])
     assert.deepEqual(c.preview(-R.previewBeats),c.notes.filter(n=>n.beat===0))
-    const keys=new Set(),simultaneous=new Map()
+    checkPlayable(c)
     for (const n of c.notes) {
-      const key=n.id+'-'+n.beat
-      assert(n.beat>=0 && n.beat<c.beats && R.byId[n.id] && !keys.has(key))
-      keys.add(key)
-      simultaneous.set(n.beat,(simultaneous.get(n.beat)||0)+1)
-      assert(simultaneous.get(n.beat)<=(level===0?2:3))
-      if (simultaneous.get(n.beat)===3) {
-        assert.deepEqual(c.notes.filter(x=>x.beat===n.beat).map(x=>x.id),['hat','kick','snare'])
-      }
       const t=c.start+n.beat*c.interval
       c.advance(t)
       const visible=c.preview(c.position(t))
@@ -240,7 +310,7 @@ for (const level of [0,1,2]) {
   console.log(R.levels[level],new R.Challenge(level,album).notes.length,'hits, perfect and idle OK')
 }
 const chord=new R.Challenge(2,album,'chorus1')
-assert.deepEqual(chord.preview(0).filter(n=>n.id==='hat').map(n=>n.beat),[.25,.5,1,1.25,1.5,2,2.25,2.5,3])
+assert.deepEqual(chord.preview(0).filter(n=>n.id==='hat').map(n=>n.beat),[.25,.5,1.25,1.5,1.75,2,2.25,2.5])
 assert.equal(chord.hit('kick',chord.start).grade,0)
 assert.equal(chord.preview(0)[0].id,'crash')
 assert.deepEqual(chord.advance(chord.start+chord.window+.001).map(n=>n.id),['crash'])
