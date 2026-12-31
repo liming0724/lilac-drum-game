@@ -155,7 +155,7 @@
       <h3>整首或單段挑戰</h3>
       <p>選難度和段落後按「開始挑戰」。整首會從頭播，單段會跳到所選段落，四拍預備後開始，打到段尾結算。進度條顯示你在整首歌的位置。按 Esc 或 P 暫停。</p>
       <p>色條下緣碰到白線時，敲同色的鼓或按對應鍵。一起到線的音符同時敲。踩鈸軌的黃框空心音符代表開鈸，按 S 或敲踩鈸外緣。關閉鍵位可改看鼓名簡稱。</p>
-      <p>每段重複固定律動。入門先練大鼓和第 2、4 拍的小鼓，副歌第一拍加碎音鈸。律動加入八分踩鈸，進階再加十六分踩鈸、反拍開鈸和下行通鼓過門。律動和進階的副歌第 2、4 拍要同時打大鼓、小鼓和踩鈸。</p>
+      <p>每首歌有自己的律動，所有難度同時最多敲兩件。大鼓和小鼓同拍時，該拍不用敲鈸。入門先練大鼓、小鼓和副歌起拍的碎音鈸。律動加上八分節奏，進階依曲風加入十六分踩鈸、反拍開鈸或三連音。</p>
       <p>完美得 100 點，良好 65 點，多敲扣 25 點，按本輪音符總數換算為 100 萬分。</p>
       <p>〈LILAC〉依音源版段落時間對齊最近的小節線，其他歌曲依影片長度和 BPM 估算段落。MV 有對白或速度改變時，段落可能有偏差。可先用 A、B 校準。關閉播放器後按「純練鼓」可用節拍器練習，未知曲長時使用預估長度。</p>
       <h3>加入 iPhone 主畫面</h3>
@@ -163,8 +163,11 @@
       <small>Fan-made 非官方作品。歌曲由 YouTube 播放。本站只合成鼓聲和節拍，不儲存歌曲、歌詞或專輯圖。</small>
     </section>
     <section id="mix" hidden>
-      <label for="volume">鼓組音量<output id="volumeText"></output></label>
+      <label for="musicVolume">音樂音量<output id="musicVolumeText"></output></label>
+      <input type="range" id="musicVolume" min="0" max="100">
+      <label for="volume">鼓聲音量<output id="volumeText"></output></label>
       <input type="range" id="volume" min="0" max="100">
+      <p>音樂音量會調整整個 YouTube 伴奏，包含原曲鼓聲。</p>
       <label for="room">空間殘響<output id="roomText"></output></label>
       <input type="range" id="room" min="0" max="65">
       <label for="delay">判定延遲補償<output id="delayText"></output></label>
@@ -176,6 +179,7 @@
     <section id="break" hidden>
       <p id="resumeText"></p>
       <button class="primary wide" id="resume">繼續演奏</button>
+      <button class="soft wide" id="pauseMix">混音設定</button>
       <button class="soft wide" id="quit">結束挑戰</button>
     </section>
     <section id="result" hidden>

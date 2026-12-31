@@ -164,7 +164,7 @@ const Drums = (() => {
     constructor() {
       this.data={}
       this.buffers={}
-      this.volume=.86
+      this.volume=.95
       this.room=.24
       this.hats=new Set()
       this.active=new Set()
@@ -222,7 +222,7 @@ const Drums = (() => {
       this.volume=volume
       this.room=room
       if (this.ctx) {
-        this.bus.gain.value=volume*.41
+        this.bus.gain.value=volume*.66
         this.wet.gain.value=room*.72
       }
     }
@@ -249,7 +249,8 @@ const Drums = (() => {
       const src=c.createBufferSource(), env=c.createGain()
       src.buffer=this.buffers[id]
       src.playbackRate.value=id==='tick' ? (accent?1.5:1) : 1+(Math.random()-.5)*.037+(velocity-.9)*.033
-      env.gain.value=velocity
+      // Keep the count-in near its previous level while bringing the kit forward.
+      env.gain.value=id==='tick'?velocity*.55:velocity
       const filter=c.createBiquadFilter()
       filter.type='lowpass'
       filter.frequency.value=3600+Math.min(1,velocity)*12100

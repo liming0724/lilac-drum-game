@@ -196,6 +196,7 @@ const Songs = (() => {
       return t+Math.min(.28,now-this.sample.at)*this.speed
     }
     get speed() { return this.instance?.getPlaybackRate?.()||1 }
+    setVolume(value) { this.instance?.setVolume?.(value) }
     pause() { this.instance?.pauseVideo?.() }
     play() { this.instance?.playVideo?.() }
   }

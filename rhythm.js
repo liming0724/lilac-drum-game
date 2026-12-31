@@ -1,4 +1,4 @@
-// Original 4/4 drum exercises. Only the form and playback clock are song-specific.
+// Original 4/4 drum exercises with song-specific grooves.
 const Rhythm = (() => {
   const instruments=[
     // Name, action, key, strike ellipse, image bounds in a common 1200 x 770 space.
@@ -91,56 +91,138 @@ const Rhythm = (() => {
       from=to
       return section
     })
-    return {sections,duration,interval,offset,beats}
+    return {key,sections,duration,interval,offset,beats}
   }
 
-  // One repeating 4/4 bar per section. Kicks use musical beat numbers.
-  // Each group of four cymbal slots reads "1 e & a" (D closed, S open, T ride).
+  // Drum positions use beat numbers. Each cymbal group reads "1 e & a".
+  // D closed hat, S open hat, T ride. Lowercase strokes are played softly.
+  const bar=(kick,cymbals,options)=>({kick,cymbals,...options})
+  const silent='----'.repeat(4), quarters='D---'.repeat(4), eighths='D-D-'.repeat(4)
+  const light='Dddd'.repeat(4), funk='DDSD'.repeat(4), ride='T-T-'.repeat(4)
+  const four=[1,2,3,4], backbeat=[2,4]
+  // Leave the backbeats clear on the middle level before the four-on-the-floor chorus.
+  const lilacMiddle={middle:'D-D---D-'.repeat(2)}
+  const bookends={
+    intro:bar([1],quarters),bridge:bar([1],silent),outro:bar([1,3],quarters)
+  }
+  const generic={
+    ...bookends,
+    verse:bar([1,3],eighths),
+    pre:bar([1,2.5,3],'D-D-DDDD'.repeat(2)),
+    chorus:bar([1,2.5,3,3.5],'D-D-D-S-'.repeat(2)),
+    post:bar([1,3,3.5],ride),
+    final:bar([1,2.5,3,3.5,4.5],'D-D-DDSD'.repeat(2))
+  }
   const grooves={
-    intro:  {kick:[1],             cymbals:'D---'.repeat(4)},
-    verse:  {kick:[1,3],           cymbals:'D-D-'.repeat(4)},
-    pre:    {kick:[1,2.5,3],       cymbals:'D-D-DDDD'.repeat(2)},
-    chorus: {kick:[1,2,3,4],       cymbals:'DDS-'.repeat(4)},
-    post:   {kick:[1,3,3.5],       cymbals:'T-T-'.repeat(4)},
-    bridge: {kick:[1],             cymbals:'----'.repeat(4)},
-    final:  {kick:[1,2,3,4,4.5],   cymbals:'DDSD'.repeat(4)},
-    outro:  {kick:[1,3],           cymbals:'D---'.repeat(4)}
+    'iu-lilac':{
+      ...bookends,
+      verse:bar([1,3],eighths,lilacMiddle),
+      pre:bar([1,2.5,3],'D-D-DDDD'.repeat(2),lilacMiddle),
+      chorus:bar(four,'DDS-DDSD'.repeat(2)),
+      post:bar([1,3,3.5],ride,lilacMiddle),
+      final:bar([...four,4.5],funk)
+    },
+    'iu-blueming':{
+      ...bookends,
+      verse:bar([1,3.5],eighths),
+      pre:bar([1,3,3.5],eighths),
+      chorus:bar([1,3.5,4.5],eighths),
+      post:bar([1,3.5],ride),
+      final:bar([1,2.5,3.5,4.5],'D-D-D-D-D-D-D-S-')
+    },
+    'iu-celebrity':{
+      ...bookends,
+      verse:bar([1,2.5,3.75],'D-d-Dddd'.repeat(2)),
+      pre:bar([1,1.75,3,3.5],'DdddD-d-'.repeat(2)),
+      chorus:bar([1,1.75,2.5,3.5],light),
+      post:bar([1,2.5,3.75],'D-d-DdSd'.repeat(2)),
+      final:bar([1,1.75,2.5,3.5,4.5],'DdddDdSd'.repeat(2))
+    },
+    'iu-eight':{
+      ...bookends,
+      verse:bar([1,2.5],quarters),
+      pre:bar([1,2.5,3],'D---D-D-'.repeat(2)),
+      chorus:bar(four,'D-S-'.repeat(4)),
+      post:bar([1,3,4],'--S-'.repeat(4)),
+      final:bar([...four,4.5],'D-S-DDS-'.repeat(2))
+    },
+    'iu-love-wins-all':{
+      snare:[3],endings:['F-------','F-----K-','F---R-K-'],
+      intro:bar([1],'t---------------',{snare:[]}),
+      verse:bar([1],'t-------'.repeat(2)),
+      pre:bar([1],'t-------t---t---'),
+      chorus:bar([1],'t---'.repeat(4)),
+      post:bar([1],'t-------'.repeat(2),{splash:false}),
+      bridge:bar([1],silent,{snare:[]}),
+      final:bar([1,4.5],'t---t-t-'.repeat(2)),
+      outro:bar([1],'t---------------')
+    },
+    'bts-dynamite':{
+      ...bookends,
+      verse:bar(four,'D-D-D-dd'.repeat(2)),
+      pre:bar([1,2,3,3.5,4],'D-D-DDSD'.repeat(2)),
+      chorus:bar([1,2,2.5,3,4],funk),
+      post:bar([1,2.5,3,4],'D-S-DDS-'.repeat(2)),
+      bridge:bar([1,3],'--D-'.repeat(4)),
+      final:bar([1,2,2.5,3,4,4.5],funk)
+    },
+    'blackpink-how-you-like-that':{
+      ...bookends,
+      verse:bar([1,2.75,3.5],'D-d-D---'.repeat(2)),
+      pre:bar([1,1.75,3,3.5],light,{rest:true}),
+      chorus:bar([1,1.75,2.5,3,3.75],'DDDD'.repeat(4),{triplets:true}),
+      post:bar([1,2.75,3.5],'DdddD-d-'.repeat(2)),
+      bridge:bar([1],silent,{rest:true}),
+      final:bar([1,1.75,2.5,3,3.5,4],'DDDD'.repeat(4),{triplets:true})
+    }
   }
   // Beat 3 leaves space for the pickup. Beat 4 starts the descending fill.
   const endings=['J---F---','J---F-K-','J---FWRK']
-  function exercise(level,sections,interval) {
+  function exercise(level,sections,interval,key) {
+    const groove=Object.hasOwn(grooves,key)?grooves[key]:generic
     const notes=[]
     function add(beat,key) {
       if (key==='-') return
       // Both articulations use the existing hat lane and hit region.
       if (key==='S') notes.push({beat,id:'hat',voice:'open'})
+      else if (key==='d' || key==='t') notes.push({beat,id:byKey[key.toUpperCase()].id,velocity:.65})
       else notes.push({beat,id:byKey[key].id})
     }
     for (const {id,kind,from,to} of sections) {
-      const {kick,cymbals}=grooves[kind]
+      const {kick,snare=groove.snare || backbeat,cymbals,middle=cymbals,triplets,rest,splash=true}=groove[kind]
       const length=to-from,base=from-sections[0].from
       const crash=kind==='chorus'||kind==='final'
       const fill=kind!=='outro' && length%4===0
+      const ending=(groove.endings || endings)[level]
       // Release the last downbeat on 1 or 3 and let it ring to the media end.
       const stop=kind==='outro'?Math.max(0,2*Math.floor((length-.4/interval)/2)):Infinity
       for (let step=0;step/4<length;step++) {
-        const t=step/4,beat=base+t,slot=step%16
+        const t=step/4,slot=step%16
+        // Leave a full beat of silence before a drop, including the usual fill.
+        if (rest && length>1 && t>=length-1) break
         if (t===stop) {
-          add(beat,'J')
+          add(base+t,'J')
           break
         }
         if (fill && t>=length-2) {
-          add(beat,endings[level][slot-8])
+          add(base+t,ending[slot-8])
           continue
         }
-        // Sample the same cymbal line at eighths for the middle difficulty.
-        // A section accent takes the cymbal hand, never the bass drum.
+        // On beat four of alternate trap bars replace four hats with three.
+        const triplet=triplets && level===2 && step%32>=28
+        if (triplet && slot===15) continue
+        const beat=base+(triplet?Math.floor(t)+(slot-12)/3:t)
+        const bass=kick.includes(1+slot/4),snareHit=snare.includes(1+slot/4)
+        if (bass) add(beat,'J')
+        if (snareHit) add(beat,'F')
+        // Only one cymbal can occupy the remaining hand, even on an accent.
+        if (bass && snareHit) continue
         if (t===0 && crash) add(beat,'Q')
-        else if (t===0 && level===2 && id==='post1') add(beat,'E')
+        else if (t===0 && level===2 && id==='post1' && splash) add(beat,'E')
         else if (level===2) add(beat,cymbals[slot])
-        else if (level===1 && slot%2===0 && cymbals[slot]!=='-') add(beat,'D')
-        if (kick.includes(1+slot/4)) add(beat,'J')
-        if (slot===4 || slot===12) add(beat,'F')
+        else if (level===1 && slot%2===0 && middle[slot]!=='-') {
+          add(beat,middle[slot]==='t'?'t':'D')
+        }
       }
     }
     return notes
@@ -157,7 +239,7 @@ const Rhythm = (() => {
       this.end=this.sections.at(-1).end
       this.beats=this.sections.at(-1).to-first.from
       this.interval=plan.interval
-      this.notes=exercise(level,this.sections,this.interval)
+      this.notes=exercise(level,this.sections,this.interval,plan.key)
       // Keep the kit's drawing and hit-test order intact. Tracks follow the kit from left to right.
       this.lanes=[...new Set(this.notes.map(n=>byId[n.id]))].sort((a,b)=>a.x-b.x)
       this.level=level
@@ -215,7 +297,7 @@ const Rhythm = (() => {
       if (found) {
         const grade=Math.abs(dt)<=this.window*.45 ? 0:1
         this.finish(found,grade)
-        return {grade,dt}
+        return {grade,dt,velocity:found.velocity ?? 1}
       }
       if (now<this.start || now>=this.end || this.position(now)>=this.notes.at(-1).beat+this.window/this.interval) return null
       this.combo=0

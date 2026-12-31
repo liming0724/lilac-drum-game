@@ -14,7 +14,8 @@
   const stamp=()=>performance.now()/1000
   const drums=new Drums.Kit()
   const storageKey='lilac-acoustic-v2'
-  const defaults={volume:84,room:22,delay:0,motion:window.matchMedia('(prefers-reduced-motion:reduce)').matches,keys:true}
+  const defaults={musicVolume:35,volume:95,room:22,delay:0,motion:window.matchMedia('(prefers-reduced-motion:reduce)').matches,keys:true}
+  const sliders=['musicVolume','volume','room','delay']
   let prefs={...defaults},best={},level=0,calibrations={}
   try {
     const raw=localStorage.getItem(storageKey)
@@ -55,12 +56,13 @@
     try { drums.unlock().catch(fail); return true }
     catch { fail(); return false }
   }
-  function apply() {
-    for (const key of ['volume','room','delay']) {
+  function apply(changed) {
+    for (const key of sliders) {
       prefs[key]=clamp(prefs[key],+$(key).min,+$(key).max)
       $(key).value=prefs[key]
       $(key+'Text').textContent=prefs[key]+(key==='delay'?' ms':'%')
     }
+    if (!changed || changed==='musicVolume') player.setVolume(prefs.musicVolume)
     drums.mix(prefs.volume/100,prefs.room/100)
     $('motion').checked=prefs.motion
     $('toggleKeys').setAttribute('aria-pressed',String(prefs.keys))
@@ -245,7 +247,12 @@
     $('media').classList.toggle('mounted',v)
   }
   const player=new Songs.Player($('player'),{
-    ready() { loading=false; listenButton(idleListenLabel()); status() },
+    ready() {
+      player.setVolume(prefs.musicVolume)
+      loading=false
+      listenButton(idleListenLabel())
+      status()
+    },
     fail(reason) {
       if (videoRound) cancel('影片無法播放，已結束同步挑戰。')
       player.clear()
@@ -681,7 +688,8 @@
   function strike(drum,voice=drum.id,volume=.93,x=drum.x,y=drum.y) {
     if (page || !activate()) return
     const now=clock()-prefs.delay/1000
-    drums.hit(voice,volume,(drum.x/600-1)*.54)
+    const hit=round && !paused && !holding ? round.hit(drum.id,now) : null
+    drums.hit(voice,volume*(hit?.velocity ?? 1),(drum.x/600-1)*.54)
     const target=pads[drum.id]
     flash(target.image,'struck')
     target.pad.classList.add('flash')
@@ -696,10 +704,7 @@
     }
     flash($('meter'),'hot')
     $('instrument').textContent=({open:'開踩鈸',bell:'節奏鈸 · 鈸帽',rim:'小鼓 · 鼓框'})[voice] || drum.name
-    if (round && !paused && !holding) {
-      const hit=round.hit(drum.id,now)
-      if (hit) feedback(hit.grade===1 ? (hit.dt<0?'良好 · 偏早':'良好 · 偏晚') : ['完美','','漏接','多敲'][hit.grade],hit.grade>=2)
-    }
+    if (hit) feedback(hit.grade===1 ? (hit.dt<0?'良好 · 偏早':'良好 · 偏晚') : ['完美','','漏接','多敲'][hit.grade],hit.grade>=2)
   }
   kit.addEventListener('pointerdown',e=>{
     if (e.button!==0 || page) return
@@ -833,6 +838,7 @@
   window.addEventListener('pagehide',background)
   function closeSheet() {
     if (page==='break') return resume()
+    if (page==='mix' && paused) return show('break')
     ++selecting
     hide()
   }
@@ -840,10 +846,11 @@
   $('modal').addEventListener('cancel',e=>{ e.preventDefault(); closeSheet() })
   bind('helpBtn',()=>show('help'))
   bind('settingsBtn',()=>show('mix'))
+  bind('pauseMix',()=>show('mix'))
   bind('reset',()=>{ prefs={...defaults}; apply(); save() })
   bind('toggleKeys',()=>{
     prefs.keys=!prefs.keys
-    apply()
+    apply('keys')
     save()
   })
   bind('fullBtn',async()=>{
@@ -853,10 +860,10 @@
       else throw Error()
     } catch { notice('iPhone 請從 Safari 分享選單加入主畫面，再從圖示開啟。') }
   })
-  for (const id of ['volume','room','delay','motion']) {
+  for (const id of [...sliders,'motion']) {
     $(id).addEventListener('input',()=>{
       prefs[id]=id==='motion'?$(id).checked:+$(id).value
-      apply()
+      apply(id)
       save()
     })
   }
