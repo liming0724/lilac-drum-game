@@ -359,6 +359,29 @@ aside {
   gap:var(--gap);
 }
 .row { justify-content:space-between; gap:10px }
+.source-switch {
+  display:flex; gap:4px; background:#101115; padding:4px; margin-bottom:14px; border-radius:12px;
+}
+.source-switch button { flex:1; font-size:14px; gap:5px; color:var(--gray) }
+.source-switch [aria-pressed=true] { background:#373840; color:white }
+.source-switch svg { width:17px; color:var(--red) }
+#localPanel { display:grid; grid-template-columns:minmax(0,1fr); gap:9px }
+#localPanel label { font-weight:650; font-size:14px; margin-top:4px }
+#localSong {
+  width:100%; min-width:0; height:44px; font-size:16px; border-radius:10px;
+  padding:0 8px; background:#101115; border:1px solid #ffffff26;
+}
+.file-row { justify-content:flex-start }
+#fileName { font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#ffd6c7 }
+#clearFile { margin-left:auto; min-width:36px; color:var(--gray) }
+#localTime { font-size:13px; font-variant-numeric:tabular-nums; color:#dddfe9 }
+#localSeek { width:100%; margin:0; height:30px; accent-color:var(--red) }
+#localCue {
+  width:7em; min-height:40px; border:1px solid #ffffff26; border-radius:9px;
+  background:#101115; padding:0 10px; text-align:right; font-size:16px;
+}
+#videoPanel { position:relative }
+.video-tip { margin-top:10px; color:#ffc3aa }
 #songsBtn { font-size:13px; min-height:34px; padding:0 12px }
 #songsBtn svg { width:18px }
 #media { min-height:200px; width:100%; aspect-ratio:16/9; margin:calc(var(--gap) * .76) 0 }
@@ -486,21 +509,17 @@ dialog label,#mapping>div,#stats>div,#custom>div,#songs button { display:flex; a
   .with-video .playing .board { max-height:max(min(100vw,56vh),calc(var(--available) - 305px)) }
   aside { padding:0; border:0; border-top:1px solid var(--rule); overflow:visible; gap:0 }
   .music { display:flex; flex-direction:column; position:relative; padding:14px 5% }
-  .music-heading { position:absolute; right:5%; top:50%; transform:translateY(-50%) }
-  .music-heading h2 { display:none }
+  .music-heading { margin-bottom:10px }
   #media { margin:0; order:3; width:100%; align-self:center; max-width:460px }
   #media:has(#player[hidden]) { display:none }
   #media:not(.mounted) { display:none }
   #media.mounted { margin-top:12px }
-  .track { margin-right:91px; gap:5px }
-  .track::before {
-    content:''; flex:none; width:47px; height:47px; margin-right:7px;
-    border-radius:8px; background:center / cover url('./studio/cover.webp');
-  }
+  .track { gap:5px }
   .track h3 { font-size:17px }
   .track #artist { font-size:13px }
   #listen,#songsBtn { min-height:38px; padding-inline:12px; font-size:13px }
-  .music-heading { top:37px }
+  #videoPanel { display:flex; flex-direction:column }
+  .video-tip { order:4 }
   #playerMsg { order:4 }
   .tempo { padding:16px 5%; display:grid; grid-template-columns:1fr 1.23fr; align-items:center; gap:14px 24px }
   .tempo-controls,.sync { margin:0 }
@@ -547,7 +566,6 @@ dialog label,#mapping>div,#stats>div,#custom>div,#songs button { display:flex; a
   #clicker { flex:none }
   .tempo { column-gap:11px }
   #bpm { font-size:23px }
-  .track { margin-right:85px }
   .deck .primary { padding:0 8px }
 }
 @media(orientation:landscape) and (max-width:890px), (orientation:landscape) and (max-height:590px) {
@@ -585,15 +603,12 @@ dialog label,#mapping>div,#stats>div,#custom>div,#songs button { display:flex; a
 }
 #eject { min-width:32px; min-height:32px; margin-left:auto; color:var(--gray) }
 @media(max-aspect-ratio:1/1) {
-  .with-video .track { margin-right:125px }
-  .with-video .track::before { display:none }
   .with-video .track a { width:20px }
   .with-video #listen svg { display:none }
   .with-video .music-heading { gap:4px }
 }
 @media(max-aspect-ratio:1/1) and (max-width:375px) {
   .with-video #listen { padding-inline:7px }
-  .with-video .track { margin-right:113px }
 }
 #sources { padding:12px 14px; border-radius:10px; background:#111216; overflow-wrap:anywhere }
 #sources small { display:block; margin:3px 0; font-size:13px }

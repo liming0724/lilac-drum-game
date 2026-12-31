@@ -1,4 +1,4 @@
-// Original acoustic percussion models. No backing track, recordings or samples.
+// Original acoustic percussion models and in-memory playback of user-selected audio.
 const Drums = (() => {
   const rate = 32000
   const tau = 2 * Math.PI
@@ -160,11 +160,54 @@ const Drums = (() => {
     for (let i=0;i<out.length;i++) out[i]*=gain
     return out
   }
+  // A source is single-use. Pausing or seeking always retires its end callback.
+  class LocalTrack {
+    constructor(kit) {
+      this.kit=kit
+      this.position=0
+    }
+    get duration() { return this.buffer?.duration || 0 }
+    get time() {
+      // This clock also runs before a scheduled start, during the count-in.
+      return this.source ? Math.min(this.end,this.kit.ctx.currentTime-this.origin) : this.position
+    }
+    pause() {
+      if (!this.source) return
+      this.position=Math.max(0,this.time)
+      this.source.onended=null
+      this.source.stop()
+      this.source.disconnect()
+      this.source=null
+    }
+    clear() {
+      this.pause()
+      this.buffer=null
+      this.position=0
+    }
+    play(when,from,end,onEnd) {
+      this.pause()
+      const source=this.kit.ctx.createBufferSource()
+      source.buffer=this.buffer
+      source.connect(this.kit.music)
+      this.origin=when-from
+      this.end=end
+      this.source=source
+      source.onended=()=>{
+        if (this.source!==source) return
+        this.source=null
+        source.disconnect()
+        this.position=end
+        onEnd()
+      }
+      source.start(when,from,end-from)
+    }
+  }
   class Kit {
     constructor() {
       this.data={}
       this.buffers={}
       this.volume=.95
+      this.musicVolume=.35
       this.room=.24
       this.hats=new Set()
       this.active=new Set()
@@ -193,6 +236,8 @@ const Drums = (() => {
     unlock() {
       if (!this.ctx) {
         const c=this.ctx=new (window.AudioContext || window.webkitAudioContext)({latencyHint:'interactive'})
+        this.music=c.createGain()
+        this.music.connect(c.destination)
         this.bus=c.createGain()
         this.wet=c.createGain()
         const clip=c.createWaveShaper()
@@ -213,15 +258,17 @@ const Drums = (() => {
           lowpass.connect(echo).connect(tap)
           this.pan(tap,pan).connect(this.bus)
         }
-        this.mix(this.volume,this.room)
+        this.mix(this.volume,this.room,this.musicVolume)
       }
       if (this.ctx.state!=='running') return this.ctx.resume()
       return Promise.resolve()
     }
-    mix(volume,room) {
+    mix(volume,room,musicVolume=this.musicVolume) {
       this.volume=volume
       this.room=room
+      this.musicVolume=musicVolume
       if (this.ctx) {
+        this.music.gain.value=musicVolume
         this.bus.gain.value=volume*.66
         this.wet.gain.value=room*.72
       }
@@ -258,9 +305,9 @@ const Drums = (() => {
       this.pan(env,pan).connect(this.bus)
       if (id!=='tick') env.connect(this.wet)
       const stop=()=>{
+        if (!this.active.delete(stop)) return
         env.gain.setTargetAtTime(0,c.currentTime,.008)
-        src.stop(c.currentTime+.04)
-        this.active.delete(stop)
+        src.stop(id==='tick'?c.currentTime:c.currentTime+.04)
       }
       src.onended=()=>{
         this.active.delete(stop)
@@ -273,7 +320,7 @@ const Drums = (() => {
       return stop
     }
   }
-  return {Kit,render,rate,cymbals,skins}
+  return {Kit,LocalTrack,render,rate,cymbals,skins}
 })()
 if (typeof module!=='undefined') module.exports=Drums
 if (typeof WorkerGlobalScope!=='undefined' && self instanceof WorkerGlobalScope) {

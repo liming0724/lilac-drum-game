@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Lilac Beats">
-  <meta name="description" content="九件式虛擬爵士鼓，跟著 YouTube 官方音源或 MV 自由演奏，挑戰整首歌曲或單獨練習一個段落。">
+  <meta name="description" content="九件式虛擬爵士鼓，跟著自己的本機音檔自由演奏，挑戰整首歌曲或單獨練習一個段落。">
   <title>Lilac Beats — 爵士鼓工作室</title>
   <link rel="icon" type="image/png" href="./studio/icon-192.png">
   <link rel="apple-touch-icon" href="./studio/icon-180.png">
@@ -90,23 +90,51 @@
 
       <aside aria-label="歌曲和節拍">
         <section class="music">
-          <div class="row music-heading">
-            <h2><svg class="red"><use href="#youtube"/></svg>歌曲伴奏</h2>
-            <button id="eject" aria-label="關閉播放器" title="關閉播放器" hidden><svg><use href="#xIcon"/></svg></button>
-            <button id="songsBtn" class="soft"><svg><use href="#list"/></svg>選歌</button>
+          <div class="source-switch" role="group" aria-label="伴奏來源">
+            <button id="localMode" aria-pressed="true">本機音檔</button>
+            <button id="youtubeMode" aria-pressed="false"><svg><use href="#youtube"/></svg>YouTube 備用</button>
           </div>
-          <div id="media">
-            <button id="poster" aria-label="用 YouTube 播放">
-              <span><svg><use href="#play"/></svg></span>
-              <small>使用 YouTube 播放</small>
-            </button>
-            <div id="player" hidden></div>
+          <div id="localPanel">
+            <input id="localFile" type="file" accept=".mp3,.m4a,.wav,audio/mpeg,audio/mp4,audio/x-m4a,audio/wav,audio/x-wav" hidden>
+            <div class="row file-row">
+              <button id="pickFile" class="soft">選擇音檔</button>
+              <span id="fileName" role="status">MP3 · M4A · WAV</span>
+              <button id="clearFile" aria-label="移除音檔" title="移除音檔" hidden><svg><use href="#xIcon"/></svg></button>
+            </div>
+            <p>音檔只在這台裝置播放，不會上傳。重新載入後需再選檔。</p>
+            <label for="localSong">對應鼓譜</label>
+            <select id="localSong"></select>
+            <div id="preview" hidden>
+              <div class="row">
+                <button class="soft" id="localPlay">試聽</button>
+                <span id="localTime"></span>
+              </div>
+              <input type="range" id="localSeek" min="0" max="1" step="0.01" value="0" aria-label="音檔試聽位置">
+              <label class="row" for="localCue">第一拍（秒）
+                <input id="localCue" type="number" inputmode="decimal" min="0" step="0.01" value="0">
+              </label>
+            </div>
           </div>
-          <div class="row track">
-            <div><h3 id="songName">LILAC</h3><span id="artist">IU</span></div>
-            <a id="external" aria-label="在 YouTube 開啟" title="在 YouTube 開啟" href="https://www.youtube.com/watch?v=04tYkKUPPv4" target="_blank" rel="noopener"><svg><use href="#out"/></svg></a>
-            <button id="version" class="soft" hidden>切換 MV</button>
-            <button id="listen" class="soft"><svg><use href="#play"/></svg><span>播放官方音源</span></button>
+          <div id="videoPanel" hidden>
+            <div class="row music-heading">
+              <h2><svg class="red"><use href="#youtube"/></svg>歌曲伴奏</h2>
+              <button id="eject" aria-label="關閉播放器" title="關閉播放器" hidden><svg><use href="#xIcon"/></svg></button>
+              <button id="songsBtn" class="soft"><svg><use href="#list"/></svg>選歌</button>
+            </div>
+            <div id="media">
+              <button id="poster" aria-label="用 YouTube 播放">
+                <span><svg><use href="#play"/></svg></span>
+                <small>使用 YouTube 播放</small>
+              </button>
+              <div id="player" hidden></div>
+            </div>
+            <div class="row track">
+              <div><h3 id="songName">LILAC</h3><span id="artist">IU</span></div>
+              <a id="external" aria-label="在 YouTube 開啟" title="在 YouTube 開啟" href="https://www.youtube.com/watch?v=04tYkKUPPv4" target="_blank" rel="noopener"><svg><use href="#out"/></svg></a>
+              <button id="version" class="soft" hidden>切換 MV</button>
+              <button id="listen" class="soft"><svg><use href="#play"/></svg><span>播放官方音源</span></button>
+            </div>
+            <p class="video-tip">iPhone 上無法用遊戲滑桿調整 YouTube 音量，建議使用「本機音檔」。</p>
           </div>
           <p id="playerMsg" role="status" hidden></p>
         </section>
@@ -126,7 +154,7 @@
             <button id="align" class="soft">對齊第一拍 <kbd>B</kbd></button>
           </div>
           <button id="clearCalibration" class="soft calibration-reset">清除本曲校準，回到預設</button>
-          <p id="bpmInfo">官方音源從影片 0 秒起算，網格預設 0 offset。可用 A、B 微調並保存。</p>
+          <p id="bpmInfo">選擇鼓譜或自訂 BPM。音檔開頭有留白時，可試聽並標記第一拍。</p>
         </section>
       </aside>
     </main>
@@ -148,26 +176,27 @@
       <p id="searchMsg" role="status"></p>
     </section>
     <section id="help" hidden>
-      <h3>跟 MV 自由演奏</h3>
-      <p>按「播放官方音源」或「播放 MV」後可直接敲鼓。手機若阻擋自動播放，請再點播放器。點鼓面或用鍵盤，空白鍵也能踩大鼓。敲鼓框、踩鈸邊緣和節奏鈸中心會換音色。</p>
+      <h3>跟自己的音檔演奏</h3>
+      <p>選擇 MP3、M4A 或 WAV，再選對應鼓譜。選「自訂 BPM」可用通用 Pop 鼓譜。檔案只在本機播放，不上傳。按「試聽」可以自由演奏。若開頭有留白，聽到全曲第一拍時按 B，或暫停後拖曳至該處按「對齊第一拍」。也可以直接輸入「第一拍（秒）」。挑戰會略過這之前的音訊。</p>
+      <p>也可切換「YouTube 備用」播放官方音源或 MV。點鼓面或用鍵盤，空白鍵也能踩大鼓。敲鼓框、踩鈸邊緣和節奏鈸中心會換音色。</p>
       <div id="mapping"></div>
-      <p>按 S 敲開鈸，按 D 止音。按住 Shift 加重，Alt 輕敲。跟拍測速用 A，聽到小節第一拍時按 B 對齊。校準會依歌曲和影片版本保存，可在節拍器下方清除。</p>
+      <p>按 S 敲開鈸，按 D 止音。按住 Shift 加重，Alt 輕敲。跟拍測速用 A，按 B 對齊。校準會依鼓譜和音檔或影片版本保存，可在節拍器下方清除。</p>
       <h3>整首或單段挑戰</h3>
       <p>選難度和段落後按「開始挑戰」。整首會從頭播，單段會跳到所選段落，四拍預備後開始，打到段尾結算。進度條顯示你在整首歌的位置。按 Esc 或 P 暫停。</p>
       <p>色條下緣碰到白線時，敲同色的鼓或按對應鍵。一起到線的音符同時敲。踩鈸軌的黃框空心音符代表開鈸，按 S 或敲踩鈸外緣。關閉鍵位可改看鼓名簡稱。</p>
       <p>每首歌有自己的律動，所有難度同時最多敲兩件。大鼓和小鼓同拍時，該拍不用敲鈸。入門先練大鼓、小鼓和副歌起拍的碎音鈸。律動加上八分節奏，進階依曲風加入十六分踩鈸、反拍開鈸或三連音。</p>
       <p>完美得 100 點，良好 65 點，多敲扣 25 點，按本輪音符總數換算為 100 萬分。</p>
-      <p>〈LILAC〉依音源版段落時間對齊最近的小節線，其他歌曲依影片長度和 BPM 估算段落。MV 有對白或速度改變時，段落可能有偏差。可先用 A、B 校準。關閉播放器後按「純練鼓」可用節拍器練習，未知曲長時使用預估長度。</p>
+      <p>〈LILAC〉依音源版段落時間對齊最近的小節線，其他歌曲依伴奏長度和 BPM 估算段落。剪輯或速度改變時，段落可能有偏差。按「純練鼓」可用節拍器練習，未知曲長時使用預估長度。</p>
       <h3>加入 iPhone 主畫面</h3>
       <p>用 Safari 開啟網站，選「分享」→「加入主畫面」，再從圖示啟動。若有「作為網頁 App 開啟」，請保留勾選。</p>
-      <small>Fan-made 非官方作品。歌曲由 YouTube 播放。本站只合成鼓聲和節拍，不儲存歌曲、歌詞或專輯圖。</small>
+      <small>Fan-made 非官方作品。本站只合成鼓聲和節拍，不儲存歌曲、歌詞或專輯圖。</small>
     </section>
     <section id="mix" hidden>
       <label for="musicVolume">音樂音量<output id="musicVolumeText"></output></label>
       <input type="range" id="musicVolume" min="0" max="100">
       <label for="volume">鼓聲音量<output id="volumeText"></output></label>
       <input type="range" id="volume" min="0" max="100">
-      <p>音樂音量會調整整個 YouTube 伴奏，包含原曲鼓聲。</p>
+      <p>本機音檔可獨立調整音量。iPhone 上無法用滑桿調整 YouTube 音量，建議使用本機音檔。</p>
       <label for="room">空間殘響<output id="roomText"></output></label>
       <input type="range" id="room" min="0" max="65">
       <label for="delay">判定延遲補償<output id="delayText"></output></label>

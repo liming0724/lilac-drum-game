@@ -132,7 +132,6 @@ const Songs = (() => {
       clearTimeout(this.timer)
       this.instance?.destroy()
       this.instance=null
-      this.sample=null
       this.container.replaceChildren()
       this.state=-1
     }
@@ -179,22 +178,14 @@ const Songs = (() => {
       const duration=this.instance?.getDuration?.()
       return Number.isFinite(duration) && duration>0 ? duration:0
     }
-    get position() { return this.instance?.getCurrentTime?.()||0 }
+    get position() {
+      const t=this.instance?.getCurrentTime?.()
+      return Number.isFinite(t) && t>=0?t:null
+    }
     seek(time) {
-      this.sample=null
       this.instance.seekTo(time,true)
     }
-    get time() {
-      const t=this.position
-      const now=performance.now()/1000
-      // Some IFrame clients update getCurrentTime in coarse steps. Interpolate
-      // between fresh samples, never advancing indefinitely on a stalled player.
-      if (this.state!==1 || !this.sample || t!==this.sample.value) {
-        this.sample={value:t,at:now}
-        return t
-      }
-      return t+Math.min(.28,now-this.sample.at)*this.speed
-    }
+    get time() { return this.position ?? 0 }
     get speed() { return this.instance?.getPlaybackRate?.()||1 }
     setVolume(value) { this.instance?.setVolume?.(value) }
     pause() { this.instance?.pauseVideo?.() }
