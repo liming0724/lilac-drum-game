@@ -5,11 +5,13 @@ const assert=require('node:assert/strict')
 const R=require('../rhythm.js')
 const S=require('../songs.js')
 const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8')
-let now=0,frame,shared,stored,youtube,drumBus,offline=false
-const sounds=[],velocities=[]
+let now=0,audioLag=0,frame,shared,stored,youtube,drumBus,musicBus,offline=false,requests=0
+const sounds=[],velocities=[],backing=[]
 class AudioNode {
-  constructor(kind) { this.kind=kind }
+  constructor(kind,context) { this.kind=kind; this.context=context }
   connect(dest) {
+    this.output=dest
+    if (this.kind==='Gain' && dest===this.context.destination) musicBus=this
     if (dest?.kind==='WaveShaper') drumBus=this
     if (this.kind==='BiquadFilter' && dest?.kind==='Gain') velocities.push(dest.gain.value)
     return dest
@@ -20,16 +22,29 @@ class AudioNode {
   get frequency(){return this}
   get playbackRate(){return this}
   setTargetAtTime(){}
-  start(t) { assert(t>=now); sounds.push(t) }
-  stop(t) { assert(t>=now) }
+  start(t,offset,duration) {
+    assert(t>=this.context.currentTime)
+    if (offset===undefined) { sounds.push(t); return }
+    assert(offset>=0 && duration>0 && offset+duration<=this.buffer.duration+1e-8)
+    Object.assign(this,{when:t,offset,duration,end:t+duration})
+    backing.push(this)
+  }
+  stop(t=this.context.currentTime) { assert(t>=this.context.currentTime); this.stopped=true }
+  disconnect() { this.disconnected=true }
 }
 class Context {
   state='suspended'
-  get currentTime(){return now}
+  destination={}
+  get currentTime(){return now-audioLag}
   resume(){this.state='running';return Promise.resolve()}
+  async decodeAudioData(bytes){
+    const duration=new Float64Array(bytes)[0]
+    if (!duration) throw Error('undecodable')
+    return {duration}
+  }
   createBuffer(n,length){return {getChannelData:()=>new Float32Array(length)}}
 }
-for(const type of ['Gain','BufferSource','Delay','WaveShaper','StereoPanner','BiquadFilter']) Context.prototype['create'+type]=()=>new AudioNode(type)
+for(const type of ['Gain','BufferSource','Delay','WaveShaper','StereoPanner','BiquadFilter']) Context.prototype['create'+type]=function(){return new AudioNode(type,this)}
 class Element {
   tagName='DIV'
   children=[]
@@ -51,6 +66,7 @@ class Element {
   querySelector(q){return this.children.find(e=>e.tagName===q.toUpperCase()||e.className===q.slice(1))}
   setAttribute(k,v){this[k]=v}
   addEventListener(name,cb){this.listeners[name]=cb}
+  click(){this.clicked=true}
   send(type='click',extra={}) {
     return this.listeners[type]({target:this,button:0,preventDefault(){},...extra})
   }
@@ -88,7 +104,7 @@ class Player {
     this.rate=1
     queueMicrotask(()=>this.fire('onReady'))
   }
-  getCurrentTime(){return this.position}
+  getCurrentTime(){return this.missing?undefined:this.position}
   getDuration(){return this.duration}
   setVolume(value){
     assert(Number.isInteger(value) && value>=0 && value<=100)
@@ -120,6 +136,7 @@ const ctx=vm.createContext({
   requestAnimationFrame:fn=>{frame=fn},
   setTimeout:()=>1,clearTimeout(){},
   fetch:async url=>{
+    requests++
     if (offline) throw Error('offline')
     let json
     if (url.includes('action=parse')) json={parse:{externallinks:['https://youtu.be/'+sampleId]}}
@@ -135,14 +152,20 @@ function runTo(end) {
   while (now<end) {
     const step=Math.min(.016,end-now)
     now+=step
-    if (youtube?.state===1 && !youtube.destroyed) {
+    if (youtube?.state===1 && !youtube.destroyed && !youtube.stalled) {
       youtube.position+=step*youtube.rate
       if (youtube.duration && youtube.position>=youtube.duration) {
         youtube.position=youtube.duration
         youtube.change(0)
       }
     }
+    deliverEnds()
     frame()
+  }
+}
+function deliverEnds(){
+  for (const src of backing) {
+    if (!src.stopped && !src.disconnected && src.context.currentTime>=src.end) src.onended()
   }
 }
 const touch=(x,y)=>ids.kit.send('pointerdown',{clientX:30+x/2,clientY:25+y/2})
@@ -164,6 +187,7 @@ function waitForStart() {
   const deadline=now+5
   while (youtube.state!==1 && now<deadline) runTo(now+.016)
   assert.equal(youtube.state,1)
+  if (!youtube.position) runTo(now+.001)
   assert.equal(ids.progress.hidden,false)
   return now-youtube.position
 }
@@ -197,6 +221,7 @@ async function exercise() {
   assert.equal(ids.volume.value,95)
   const defaultGain=drumBus.gain.value
   assert(defaultGain>.84*.41)
+  ids.youtubeMode.send()
   ids.listen.send()
   await flush()
   assert.equal(youtube.volume,35)
@@ -220,6 +245,7 @@ async function exercise() {
   assert.equal(ids.volume.value,68)
   assert.equal(ids.musicVolumeText.textContent,'27%')
   assert.equal(ids.volumeText.textContent,'68%')
+  ids.youtubeMode.send()
   console.log('Independent music and kit gains, mute, reset and localStorage reload OK')
   // All difficulties use the complete arrangement even for metronome practice.
   const album=R.arrangement('iu-lilac',115,214)
@@ -360,6 +386,29 @@ async function exercise() {
   assert.deepEqual(youtube.seeks,[0])
   assert.equal(ids.bar.max,214)
   assert.equal(ids.mode.textContent,'前奏')
+  youtube.stalled=true
+  runTo(now+3)
+  assert.equal(youtube.state,1)
+  assert.equal(youtube.position,0)
+  const waiting=positions()
+  key('KeyJ')
+  assert.equal(ids.verdict.textContent,'')
+  runTo(now+1)
+  assert.deepEqual(positions(),waiting)
+  youtube.missing=true
+  youtube.position=.01
+  runTo(now+1)
+  assert.deepEqual(positions(),waiting)
+  youtube.change(3)
+  youtube.missing=false
+  runTo(now+.25)
+  assert.deepEqual(positions(),waiting)
+  youtube.change(1)
+  frame()
+  assert.equal(ids.bar.value,.01)
+  runTo(now+.5)
+  assert.equal(ids.bar.value,.01)
+  youtube.stalled=false
   runTo(now+6)
   youtube.change(3)
   const pos=ids.bar.value
@@ -639,4 +688,215 @@ async function exercise() {
   assert.equal(stored.best['04tYkKUPPv4|practice|2|115|full'],1000000)
   console.log('Live soft hats, triplet scoring and legacy mix preferences OK')
 }
-exercise().catch(err=>{console.error(err);process.exitCode=1})
+async function localExercise() {
+  stored=youtube=undefined
+  const before=requests
+  loadGame()
+  const near=(a,b)=>assert(Math.abs(a-b)<1e-7,a+' != '+b)
+  const last=()=>backing.at(-1)
+  const file=(name,duration)=>({name,size:15000,lastModified:104,
+    arrayBuffer:async()=>new Float64Array([duration]).buffer})
+  const open=f=>{
+    ids.localFile.files=[f]
+    return ids.localFile.send('change')
+  }
+  const preset=key=>{
+    ids.localSong.value=key
+    ids.localSong.send('change')
+  }
+  assert.equal(ids.localPanel.hidden,false)
+  assert.equal(ids.videoPanel.hidden,true)
+  assert.equal(ids.localSong.children.length,S.list.length+1)
+  ids.start.send()
+  assert(ids.localFile.clicked && !youtube)
+  assert.equal(musicBus.context,drumBus.context)
+  assert.equal(musicBus.gain.value,.35)
+  assert.equal(drumBus.gain.value,.95*.66)
+  await open(file('broken.mp3',0))
+  assert.match(ids.playerMsg.textContent,/無法解碼/)
+  assert(ids.preview.hidden)
+
+  // A slower file read must never replace the more recent selection.
+  let resolve
+  const stale=open({name:'old.wav',arrayBuffer:()=>new Promise(r=>{resolve=r})})
+  assert(ids.start.disabled)
+  const duration=216.375
+  const current=file('private.m4a',duration)
+  await open(current)
+  resolve(new Float64Array([20]).buffer)
+  await stale
+  assert.equal(ids.fileName.textContent,current.name)
+  assert.equal(ids.localSeek.max,duration)
+  assert(!ids.start.disabled && !ids.preview.hidden)
+  for (const song of S.list) {
+    preset(song.key)
+    assert.equal(ids.bpm.value,song.bpm)
+    assert.equal(ids.section.children.length,R.form(song.key).length+1)
+  }
+  preset('iu-lilac')
+  ids.localPlay.send()
+  const preview=last()
+  assert.equal(preview.output,musicBus)
+  assert.equal(preview.context,drumBus.context)
+  assert.equal(preview.duration,duration)
+  for (const value of [1,0,100,35]) {
+    setSlider('musicVolume',value)
+    assert.equal(preview.output.gain.value,value/100)
+    assert.equal(drumBus.gain.value,.95*.66)
+  }
+  runTo(now+.8)
+  near(ids.localSeek.value,.8)
+  ids.localPlay.send()
+  assert(preview.stopped && preview.disconnected)
+  const lead=2.35
+  ids.localSeek.value=lead
+  ids.localSeek.send('input')
+  ids.align.send()
+  assert.equal(+ids.localCue.value,lead)
+  ids.localCue.value=duration
+  ids.localCue.send('change')
+  assert.equal(+ids.localCue.value,lead)
+  ids.localCue.value='2.13'
+  ids.localCue.send('change')
+  assert.match(ids.bpmInfo.textContent,/2\.13/)
+  ids.localCue.value=String(lead)
+  ids.localCue.send('change')
+  assert(!JSON.stringify(stored).includes(current.name))
+  assert(Object.values(stored.calibrations).some(v=>v.offset===lead))
+  preset('iu-blueming')
+  preset('iu-lilac')
+  assert.match(ids.bpmInfo.textContent,/2\.35/)
+  console.log('Local-only file selection, decode errors, presets, first beat, shared context and 0–100% gain OK')
+
+  choose('chorus2')
+  const part=new R.Challenge(0,R.arrangement('iu-lilac',115,duration,lead),'chorus2')
+  const clicks=sounds.length
+  const count=now+.09
+  ids.start.send()
+  const chorus=last()
+  near(chorus.offset,53*240/115+lead)
+  near(chorus.duration,part.end-part.start)
+  near(chorus.when,count+4*part.interval)
+  assert.equal(sounds.length-clicks,4)
+  for (let i=0;i<4;i++) near(sounds[clicks+i],count+i*part.interval)
+  assert.equal(ids.bar.max,duration)
+  assert.equal(ids.bar.value,part.start)
+  assert(ids.localSong.disabled && ids.youtubeMode.disabled)
+  runTo(chorus.when-.03)
+  key('KeyJ')
+  assert.equal(ids.verdict.textContent,'')
+  assert(offset(notes('kick')[0])<0)
+  runTo(chorus.when)
+  near(offset(notes('kick')[0]),0)
+  key('KeyJ')
+  key('KeyQ')
+  assert.equal(ids.verdict.textContent,'完美')
+  runTo(now+.2)
+  const frozen=positions()
+  // Wall time advances, the audio device clock does not.
+  now+=3
+  audioLag+=3
+  frame()
+  near(ids.bar.value,part.start+.2)
+  assert.deepEqual(positions(),frozen)
+  const retired=chorus.onended
+  ids.pauseBtn.send()
+  assert(chorus.stopped)
+  runTo(now+1)
+  ids.resume.send()
+  const resumed=last()
+  near(resumed.offset,part.start+.2)
+  near(resumed.duration,part.end-resumed.offset)
+  retired()
+  assert.equal(ids.progress.hidden,false)
+  runTo(resumed.end+audioLag-.01)
+  assert.equal(ids.progress.hidden,false)
+  runTo(resumed.end+audioLag+.01)
+  assert.equal(ids.result.hidden,false)
+  assert.equal(ids.bar.value,part.end)
+  assert.equal(stat(0),2)
+  assert.equal(stat(5),part.notes.length)
+  ids.again.send()
+  near(last().offset,part.start)
+  runTo(now+.3)
+  const remaining=last().when-last().context.currentTime
+  ids.pauseBtn.send()
+  assert(last().stopped)
+  runTo(now+2)
+  ids.resume.send()
+  near(last().when-last().context.currentTime,remaining)
+  near(last().offset,part.start)
+  ids.pauseBtn.send()
+  ids.quit.send()
+  assert(last().stopped)
+  checkFreePlay()
+  console.log('Scheduled count-in, calibrated section seek, audio-clock freeze, pause, replay and exact section finish OK')
+
+  choose('full')
+  ids.start.send()
+  near(last().offset,lead)
+  near(last().duration,duration-lead)
+  ids.pauseBtn.send()
+  ids.quit.send()
+  ids.clearCalibration.send()
+  const short=7.73
+  await open(file('short.wav',short))
+  preset('custom')
+  ids.bpm.value=120
+  ids.bpm.send('change')
+  ids.start.send()
+  const src=last(),full=new R.Challenge(0,R.arrangement('custom',120,short))
+  assert.equal(src.offset,0)
+  assert.equal(src.duration,short)
+  assert.equal(ids.bar.max,short)
+  for (const n of full.notes) {
+    runTo(src.when+audioLag+n.beat*full.interval)
+    key('Key'+R.byId[n.id].key)
+  }
+  runTo(src.end+audioLag-.01)
+  assert.equal(ids.progress.hidden,false)
+  // Fire onended without delivering any more animation frames.
+  now=src.end+audioLag+.001
+  deliverEnds()
+  assert.equal(ids.result.hidden,false)
+  assert.equal(ids.bar.value,short)
+  assert.equal(ids.finalScore.textContent,'1,000,000')
+  assert.equal(stat(0),full.notes.length)
+  assert.equal(stat(2),0)
+  checkFreePlay()
+  ids.again.send()
+  now=last().end+audioLag+.001
+  frame() // Conversely, the frame can beat the onended event.
+  assert.equal(ids.result.hidden,false)
+  assert(last().stopped)
+  ids.close.send()
+  ids.clearFile.send()
+  assert(ids.preview.hidden)
+  assert.equal(ids.startLabel.textContent,'選擇音檔')
+  assert.equal(requests,before)
+  assert.equal(youtube,undefined)
+  console.log('Custom BPM, real duration, full score, both end paths and zero network requests for local playback OK')
+
+  // Switching sources retires the old player without mixing the two clocks.
+  await open(file('preview.mp3',120))
+  preset('iu-eight')
+  ids.localPlay.send()
+  const previous=last()
+  ids.youtubeMode.send()
+  assert(previous.stopped && previous.disconnected)
+  ids.listen.send()
+  await flush()
+  assert.equal(youtube.state,1)
+  ids.localMode.send()
+  assert(youtube.destroyed)
+  assert.equal(ids.localSong.value,'iu-eight')
+  assert.equal(ids.bpm.value,120)
+  assert.equal(ids.localSeek.max,120)
+  ids.practice.send()
+  assert.equal(last(),previous)
+  assert.equal(ids.bar.max,120)
+  ids.pauseBtn.send()
+  ids.quit.send()
+  console.log('Local and YouTube source switching and pure metronome practice OK')
+}
+exercise().then(localExercise).catch(err=>{console.error(err);process.exitCode=1})
